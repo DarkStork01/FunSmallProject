@@ -1,5 +1,6 @@
 node_modules/
 .env
 *.key
-*.cert
-*.bak
+
+# The app's built-in database
+my-express-sql-app/data/

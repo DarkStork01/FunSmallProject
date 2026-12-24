@@ -1,0 +1,26 @@
+<% const heading = target ? 'Edit ' + target.username : 'Add user'; %>
+<% const isSelf = target && target.id === user.id; %>
+<%- include('partials/top', { title: heading, active: '/admin/users' }) %>
+<div class="page-head"><h1><%= heading %></h1></div>
+<section class="card narrow">
+  <%- include('partials/notice') %>
+  <form method="post" action="/admin/users/<%= target ? target.id : 'new' %>" autocomplete="off">
+    <label>Username <input name="username" value="<%= values.username || '' %>" required></label>
+    <label>Email <input type="email" name="email" value="<%= values.email || '' %>" required></label>
+    <label><%= target ? 'New password' : 'Password' %>
+      <small><%= target ? 'leave empty to keep the current one' : 'at least 8 characters' %></small>
+      <input type="password" name="password" minlength="8" autocomplete="new-password" <%= target ? '' : 'required' %>>
+    </label>
+    <label>Role
+      <select name="role" <%= isSelf ? 'disabled' : '' %>>
+        <option value="user" <%= values.role === 'user' ? 'selected' : '' %>>User: can view the dashboard and trades</option>
+        <option value="admin" <%= values.role === 'admin' ? 'selected' : '' %>>Admin: can also run the bot and manage users</option>
+      </select>
+    </label>
+    <div class="actions">
+      <button class="primary"><%= target ? 'Save changes' : 'Create user' %></button>
+      <a class="button" href="/admin/users">Cancel</a>
+    </div>
+  </form>
+</section>
+<%- include('partials/bottom') %>

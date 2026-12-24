@@ -1,120 +1,20 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Log in</title>
-    <script src="/my-express-sql-app/public/signUp-Validation"></script>
-    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
-    <style>
-        body {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            background-color: #f5f5f5; /* Light background */
-        }
-
-        .login-container {
-            width: 380px;
-            background-color: white;
-            padding: 20px;
-            border-radius: 10px;
-            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-            text-align: center;
-            font-family: Arial, sans-serif;
-        }
-
-        .login-container h1 {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            font-size: 28px;
-            font-weight: bold;
-            color: #333;
-        }
-
-        input[type="text"], input[type="password"] {
-            width: 90%;
-            padding: 12px;
-            margin: 8px 0;
-            border: 1px solid #ccc;
-            border-radius: 5px;
-            background: #fafafa;
-            color: black;
-            font-size: 14px;
-        }
-
-        input::placeholder {
-            color: #888;
-        }
-
-        button {
-            width: 100%;
-            padding: 12px;
-            margin-top: 10px;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 16px;
-        }
-
-        .login-btn {
-            background-color: #0095f6;
-            color: white;
-            font-weight: bold;
-        }
-
-        .login-btn:hover {
-            background-color: #0078d4;
-        }
-
-        a {
-            color: #0095f6;
-            text-decoration: none;
-            font-weight: bold;
-        }
-
-    </style>
-</head>
-<body>
-
-    <div class="login-container">
-        <h1>Login</h1>
-        <p style="color: #555;"></p>
-        
-        <form action="/login" method="POST" onsubmit="return validateForm()">
-            <input type="text" placeholder="Username or Email" name="username" required>
-            <input type="password" placeholder="Password" name="password" required>
-            
-            
+<%- include('partials/plain-top', { title: 'Log in' }) %>
+    <h1>Log in</h1>
+    <%- include('partials/notice') %>
+    <form method="post" action="/login">
+      <label>Username or email
+        <input name="login" value="<%= login %>" autocomplete="username" required autofocus>
+      </label>
+      <label>Password
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <% if (captchaKey) { %>
         <div class="g-recaptcha" data-sitekey="<%= process.env.RECAPTCHA_SITE_KEY %>"></div>
-        <br><br>
-            
-        <script>
-            // Function to display messages
-            function showMessage(type, message) {
-            const messageContainer = document.getElementById("message-container");
-            messageContainer.innerHTML = `<div class="message ${type}">${message}</div>`;
-            }
-        
-            // Check if there are any messages passed from the server
-            let error = "<%= typeof error !== 'undefined' ? error : '' %>"; // Safely access error
-            let message = "<%= typeof message !== 'undefined' ? message : '' %>"; // Safely access message
-        
-            if (error) {
-            showMessage("error", error);
-            }
-            if (message) {
-            showMessage("success", message);
-            }
-        </script>
-
-            <button type="submit" class="login-btn">Log in</button>
-        </form>
-
-        <p style="font-size: 12px; color: #555;">
-            Dont have an account? <a href="/signup">Sign up</a>
-        </p>
-    </div>
-
+        <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+      <% } %>
+      <button class="primary">Log in</button>
+    </form>
+    <p class="muted">Need an account? Ask your administrator.</p>
+  </main>
 </body>
 </html>

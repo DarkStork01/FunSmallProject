@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "trading-bot-platform",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "my-express-sql-app", "start"],
+      "port": 3000,
+      "url": "https://localhost:3000"
+    }
+  ]
+}

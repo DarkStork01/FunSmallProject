@@ -1,0 +1,71 @@
+<%- include('partials/top', { title: 'Bot', active: '/bot' }) %>
+<% const labels = { stopped: 'Stopped', running: 'Running', stopping: 'Stopping', error: 'Stopped by an error' }; %>
+<div class="page-head">
+  <div>
+    <h1>Bot</h1>
+    <span class="status <%= bot.state %>"><%= labels[bot.state] %></span>
+  </div>
+  <div class="actions">
+    <% if (active) { %>
+      <form method="post" action="/bot/stop"><button class="danger" <%= bot.state === 'stopping' ? 'disabled' : '' %>>Stop bot</button></form>
+    <% } else { %>
+      <form method="post" action="/bot/start"
+        <% if (config.mode === 'live') { %>data-confirm="Start the bot in LIVE mode? It may trade with real money."<% } %>>
+        <button class="primary">Start bot</button>
+      </form>
+    <% } %>
+  </div>
+</div>
+<%- include('partials/notice') %>
+<% if (bot.error) { %><p class="notice bad" role="alert"><%= bot.error %></p><% } %>
+
+<div class="columns">
+  <section class="card">
+    <h2>Settings</h2>
+    <% if (active) { %><p class="muted">Stop the bot to change its settings.</p><% } %>
+    <form method="post" action="/bot/settings">
+      <fieldset class="grid" <%= active ? 'disabled' : '' %>>
+        <label>Trading type
+          <select name="mode">
+            <option value="paper" <%= config.mode === 'paper' ? 'selected' : '' %>>Paper (practice money)</option>
+            <option value="live" <%= config.mode === 'live' ? 'selected' : '' %>>Live (real money)</option>
+          </select>
+        </label>
+        <label>Symbol <input name="symbol" value="<%= config.symbol %>" required></label>
+        <label>Timeframe
+          <select name="timeframe">
+            <% timeframes.forEach((t) => { %><option <%= config.timeframe === t ? 'selected' : '' %>><%= t %></option><% }) %>
+          </select>
+        </label>
+        <label>Currency <input name="currency" value="<%= config.currency %>" required></label>
+        <label>Order size <small>in currency</small>
+          <input type="number" name="orderSize" value="<%= config.orderSize %>" min="0" step="any" required>
+        </label>
+        <label>Max open trades
+          <input type="number" name="maxOpenTrades" value="<%= config.maxOpenTrades %>" min="1" max="1000" step="1" required>
+        </label>
+        <label>Stop loss <small>%</small>
+          <input type="number" name="stopLoss" value="<%= config.stopLoss %>" min="0" max="100" step="any" required>
+        </label>
+        <label>Take profit <small>%</small>
+          <input type="number" name="takeProfit" value="<%= config.takeProfit %>" min="0" max="10000" step="any" required>
+        </label>
+      </fieldset>
+      <p class="muted">These values are passed to your bot. The bot itself has to follow them, including paper or live.</p>
+      <button class="primary" <%= active ? 'disabled' : '' %>>Save settings</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Bot log</h2>
+    <% if (logs.length === 0) { %>
+      <p class="empty">Nothing logged yet. Paste your bot into <code>bot/bot.js</code>, then press Start bot.</p>
+    <% } else { %>
+      <ul class="log tall">
+        <% logs.forEach((l) => { %>
+          <li class="<%= l.level %>"><time datetime="<%= l.time %>"><%= l.time %></time> <span><%= l.message %></span></li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </section>
+</div>
+<%- include('partials/bottom') %>
