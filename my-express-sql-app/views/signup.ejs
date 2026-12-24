@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign Up</title>
+    <script src="/my-express-sql-app/public/signUp-Validation"></script>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #f5f5f5; /* Light background */
+        }
+
+        .signup-container {
+            width: 380px;
+            background-color: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            font-family: Arial, sans-serif;
+        }
+
+        .signup-container h1 {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 28px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        input[type="email"], input[type="text"], input[type="password"] {
+            width: 90%;
+            padding: 12px;
+            margin: 8px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            background: #fafafa;
+            color: black;
+            font-size: 14px;
+        }
+
+        input::placeholder {
+            color: #888;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 10px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        .signup-btn {
+            background-color: #0095f6;
+            color: white;
+            font-weight: bold;
+        }
+
+        .signup-btn:hover {
+            background-color: #0078d4;
+        }
+
+        .cancel-btn {
+            background-color: #dbdbdb;
+            color: black;
+        }
+
+        .cancel-btn:hover {
+            background-color: #bfbfbf;
+        }
+
+        a {
+            color: #0095f6;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="signup-container">
+        <h1>Cyber Defense</h1>
+        
+        <p style="color: #555;">Secure system for members of the public to access information.</p>
+        
+        <form action="/signup" method="POST" onsubmit="return validateForm()">
+            <input type="email"  placeholder="Email" name="email" required>
+            <input type="text" placeholder="Username" name="username" required>
+            <input type="password" placeholder="Password" name="password" required>
+            
+            <p style="font-size: 12px; color: #555;">
+                Have an account? <a href="/login">Log in</a>
+            </p>
+
+            <button type="submit" class="signup-btn">Sign Up</button>
+            <button type="button" class="cancel-btn">Cancel</button>
+        </form>
+    </div>
+
+</body>
+</html>
