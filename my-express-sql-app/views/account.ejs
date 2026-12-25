@@ -8,6 +8,7 @@
 <section class="card narrow">
   <h2>Change password</h2>
   <%- include('partials/notice') %>
+  <% if (passwordsViewable) { %><p class="muted">Administrators can see the password you set here. Use one you don't use anywhere else.</p><% } %>
   <form method="post" action="/account/password">
     <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
     <label>New password <small>at least 8 characters</small>

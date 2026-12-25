@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title><%= title %> · Trading Bot</title>
+  <title><%= title %> · TITAN</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/theme.js"></script>
   <script src="/js/app.js" defer></script>
 </head>
 <body>
@@ -14,18 +15,20 @@
 <% } %>
 <div class="layout">
   <header class="sidebar">
-    <a class="brand" href="/dashboard">Trading Bot</a>
+    <a class="brand" href="/dashboard"><%- include('logo', { file: 'wordmark' }) %></a>
     <nav>
       <% link('/dashboard', 'Dashboard') %>
       <% link('/trades', 'Trades') %>
       <% if (user.role === 'admin') { %>
         <% link('/bot', 'Bot') %>
         <% link('/admin/users', 'Users') %>
+        <% link('/admin/security', 'Security') %>
         <% link('/admin/logs', 'Activity') %>
       <% } %>
     </nav>
     <div class="me">
       <a href="/account" <%- active === '/account' ? 'aria-current="page"' : '' %>><%= user.username %></a>
+      <button type="button" class="link" id="theme" hidden></button>
       <form method="post" action="/logout"><button class="link">Log out</button></form>
     </div>
   </header>

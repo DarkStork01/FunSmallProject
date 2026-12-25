@@ -1,34 +1,32 @@
+/* Colors are light-dark(light theme, dark theme). The switch is in js/theme.js. */
 :root {
   color-scheme: light dark;
-  --page: #f6f7f9;
-  --surface: #ffffff;
-  --text: #191919;
-  --muted: #5f6368;
-  --line: #e3e5e8;
-  --control: #8a9097;
-  --accent: #1b64be;
-  --on-accent: #ffffff;
-  --series: #257de0;
-  --up: #006c10;
-  --down: #b3261e;
+  --page: light-dark(#f6f7f9, #0f1012);
+  --surface: light-dark(#ffffff, #191919);
+  --text: light-dark(#191919, #efefef);
+  --muted: light-dark(#5f6368, #a3a6aa);
+  --line: light-dark(#e3e5e8, #303030);
+  --control: light-dark(#8a9097, #72767b);
+  --accent: light-dark(#1b64be, #6aabf1);
+  --on-accent: light-dark(#ffffff, #0b0b0b);
+  --series: light-dark(#257de0, #338ced);
+  --up: light-dark(#006c10, #4cc95e);
+  --down: light-dark(#b3261e, #f28b82);
   --good: #0aac23;
   --warning: #fbb315;
   --critical: #dc3c3d;
 }
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+/* Each logo has a light and a dark version; only the one for the current theme is shown. */
+.on-light { display: block; }
+.on-dark { display: none; }
+:root[data-theme='dark'] .on-light { display: none; }
+:root[data-theme='dark'] .on-dark { display: block; }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --page: #0f1012;
-    --surface: #191919;
-    --text: #efefef;
-    --muted: #a3a6aa;
-    --line: #303030;
-    --control: #72767b;
-    --accent: #6aabf1;
-    --on-accent: #0b0b0b;
-    --series: #338ced;
-    --up: #4cc95e;
-    --down: #f28b82;
-  }
+  :root:not([data-theme='light']) .on-light { display: none; }
+  :root:not([data-theme='light']) .on-dark { display: block; }
 }
 
 * { box-sizing: border-box; }
@@ -49,7 +47,7 @@ small { font-size: 13px; font-weight: 400; }
 .layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; }
 .sidebar { background: var(--surface); border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 20px; position: sticky; top: 0; height: 100vh; }
 .sidebar a { color: var(--text); text-decoration: none; padding: 8px 12px; border-radius: 6px; }
-.sidebar .brand { font-weight: 700; font-size: 17px; }
+.sidebar .brand img { width: 150px; height: auto; }
 .sidebar nav { display: grid; gap: 2px; }
 .sidebar nav a:hover, .me a:hover { background: var(--page); }
 .sidebar [aria-current] { background: var(--page); color: var(--accent); font-weight: 600; }
@@ -66,6 +64,8 @@ small { font-size: 13px; font-weight: 400; }
 body.plain { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
 .plain .card { width: 100%; max-width: 380px; margin: 0; }
 .plain h1 { margin-bottom: 16px; }
+.logo img { width: 200px; height: auto; margin: -8px auto 12px; }
+.plain .theme { position: fixed; top: 16px; right: 16px; width: auto; margin: 0; }
 
 /* Forms */
 label { display: block; font-weight: 600; margin-bottom: 14px; }
@@ -83,7 +83,7 @@ button.danger { color: var(--down); border-color: var(--down); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .plain button { width: 100%; margin-bottom: 14px; }
 button.link { background: none; border: 0; padding: 0; font-weight: 400; color: var(--accent); }
-.sidebar button.link { padding: 8px 12px; color: var(--muted); }
+.sidebar button.link { padding: 8px 12px; color: var(--muted); text-align: left; }
 button.link.danger { color: var(--down); }
 button.link:hover { text-decoration: underline; }
 
@@ -115,7 +115,11 @@ th { font-size: 13px; font-weight: 600; color: var(--muted); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .num + :not(.num) { padding-left: 16px; }
 td.wrap { white-space: normal; overflow-wrap: anywhere; }
-.row-actions { display: flex; gap: 16px; justify-content: flex-end; }
+.row-actions { text-align: right; }
+.row-actions > * { display: inline-block; margin: 0 0 0 16px; }
+.password { font-family: Consolas, monospace; user-select: all; white-space: pre; }
+.password:not(:empty) { margin-right: 10px; }
+.hint { margin-top: 14px; }
 .empty { color: var(--muted); margin: 0; }
 .pager { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
 

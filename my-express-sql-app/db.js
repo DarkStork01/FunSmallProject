@@ -58,20 +58,25 @@ db.exec(`
   );
 `);
 
+// Databases made before passwords could be viewed do not have this column yet.
+if (!db.pragma('table_info(users)').some((column) => column.name === 'password_view')) {
+  db.exec('ALTER TABLE users ADD COLUMN password_view TEXT');
+}
+
 const now = () => new Date().toISOString();
 
 /* ---------- Users ---------- */
 
 const users = {
   count: () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n,
-  all: () => db.prepare('SELECT id, username, email, role, created_at FROM users ORDER BY id').all(),
+  all: () => db.prepare('SELECT id, username, email, role, created_at, password_view IS NOT NULL AS viewable FROM users ORDER BY id').all(),
   byId: (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(id),
   byLogin: (login) => db.prepare('SELECT * FROM users WHERE username = ? OR email = ?').get(login, login),
 
-  create({ username, email, passwordHash, role }) {
+  create({ username, email, passwordHash, passwordView, role }) {
     return db
-      .prepare('INSERT INTO users (username, email, password, role, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(username, email, passwordHash, role, now()).lastInsertRowid;
+      .prepare('INSERT INTO users (username, email, password, password_view, role, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(username, email, passwordHash, passwordView, role, now()).lastInsertRowid;
   },
 
   update(id, { username, email, role }) {
@@ -79,8 +84,9 @@ const users = {
   },
 
   // Raising token_version logs the user out everywhere.
-  setPassword(id, passwordHash) {
-    db.prepare('UPDATE users SET password = ?, token_version = token_version + 1 WHERE id = ?').run(passwordHash, id);
+  setPassword(id, passwordHash, passwordView) {
+    db.prepare('UPDATE users SET password = ?, password_view = ?, token_version = token_version + 1 WHERE id = ?')
+      .run(passwordHash, passwordView, id);
   },
 
   remove: (id) => db.prepare('DELETE FROM users WHERE id = ?').run(id),
@@ -122,6 +128,8 @@ function writeKey(key, value) {
 const settings = {
   get: () => ({ ...DEFAULT_SETTINGS, ...readKey('settings') }),
   save: (values) => writeKey('settings', values),
+  getCaptcha: () => readKey('captcha') ?? true,
+  setCaptcha: (on) => writeKey('captcha', on),
   getBalance: (mode) => readKey(`balance_${mode}`) ?? null,
   setBalance: (mode, amount) => writeKey(`balance_${mode}`, amount),
 };

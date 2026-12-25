@@ -1,0 +1,18 @@
+<%- include('partials/top', { title: 'Security', active: '/admin/security' }) %>
+<div class="page-head"><h1>Security</h1></div>
+<section class="card narrow">
+  <h2>CAPTCHA on the login page</h2>
+  <p class="status <%= captchaOn ? 'running' : '' %>"><%= captchaOn ? 'On' : 'Off' %></p>
+  <% if (blocked) { %>
+    <p class="muted"><%= blocked %></p>
+  <% } else { %>
+    <p class="muted"><%= captchaOn
+      ? 'Everyone must tick “I’m not a robot” to log in.'
+      : 'The CAPTCHA box is hidden and people log in with only their password. After 10 failed attempts, logging in is still blocked for 15 minutes.' %></p>
+    <form method="post" action="/admin/security/captcha">
+      <input type="hidden" name="on" value="<%= captchaOn ? '0' : '1' %>">
+      <button class="<%= captchaOn ? 'danger' : 'primary' %>"><%= captchaOn ? 'Turn off CAPTCHA' : 'Turn on CAPTCHA' %></button>
+    </form>
+  <% } %>
+</section>
+<%- include('partials/bottom') %>

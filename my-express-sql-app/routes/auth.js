@@ -2,6 +2,8 @@ const express = require('express');
 const bcrypt = require('bcrypt');
 const rateLimit = require('express-rate-limit');
 const db = require('../db');
+const vault = require('../vault');
+const captcha = require('../captcha');
 const { logIn, logOut, currentUser } = require('../middleware/authMiddleware');
 const { text, checkProfile, checkPassword } = require('./validate');
 
@@ -36,7 +38,7 @@ router.post('/setup', setupOnly, async (req, res, next) => {
 
     const passwordHash = await bcrypt.hash(req.body.password, 12);
     if (db.users.count() > 0) return res.redirect('/login'); // someone else finished setup meanwhile
-    const id = db.users.create({ ...values, passwordHash, role: 'admin' });
+    const id = db.users.create({ ...values, passwordHash, passwordView: vault.seal(req.body.password), role: 'admin' });
     db.logs.add('Setup', `Admin account created: ${values.username}`);
     logIn(res, db.users.byId(id));
     res.redirect('/dashboard');
@@ -47,21 +49,7 @@ router.post('/setup', setupOnly, async (req, res, next) => {
 
 /* ---------- Log in / log out ---------- */
 
-// Used when CAPTCHA keys are set in .env. CAPTCHA_ENABLED=false turns it off.
-const captchaKey =
-  process.env.CAPTCHA_ENABLED !== 'false' && process.env.RECAPTCHA_SECRET_KEY && process.env.RECAPTCHA_SITE_KEY;
-
-async function captchaPassed(answer) {
-  if (typeof answer !== 'string' || !answer) return false;
-  const response = await fetch('https://www.google.com/recaptcha/api/siteverify', {
-    method: 'POST',
-    body: new URLSearchParams({ secret: process.env.RECAPTCHA_SECRET_KEY, response: answer }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  return (await response.json()).success === true;
-}
-
-const showLogin = (res, error = null, login = '') => res.render('login', { error, login, captchaKey });
+const showLogin = (res, error = null, login = '') => res.render('login', { error, login, captchaKey: captcha.isOn() ? captcha.siteKey : null });
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -84,10 +72,10 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     const login = text(req.body.login);
     const password = typeof req.body.password === 'string' ? req.body.password : '';
 
-    if (captchaKey) {
+    if (captcha.isOn()) {
       let passed;
       try {
-        passed = await captchaPassed(req.body['g-recaptcha-response']);
+        passed = await captcha.passed(req.body['g-recaptcha-response']);
       } catch (err) {
         console.error('CAPTCHA check failed:', err);
         return showLogin(res.status(503), 'Could not reach the CAPTCHA service. Try again.', login);

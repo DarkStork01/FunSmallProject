@@ -9,13 +9,18 @@
 <section class="card">
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Created</th><th></th></tr></thead>
+      <thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Password</th><th>Created</th><th></th></tr></thead>
       <tbody>
       <% users.forEach((u) => { %>
         <tr>
           <td><%= u.username %><%= u.id === user.id ? ' (you)' : '' %></td>
           <td><%= u.email %></td>
           <td><%= u.role === 'admin' ? 'Admin' : 'User' %></td>
+          <td>
+            <% if (u.viewable && passwordsViewable) { %>
+              <span class="password" aria-live="polite"></span><button type="button" class="link" data-password="/admin/users/<%= u.id %>/password" aria-label="Show or hide the password of <%= u.username %>">Show</button>
+            <% } else { %><span class="muted">Not available</span><% } %>
+          </td>
           <td><time datetime="<%= u.created_at %>"><%= u.created_at %></time></td>
           <td class="row-actions">
             <a href="/admin/users/<%= u.id %>" aria-label="Edit <%= u.username %>">Edit</a>
@@ -30,5 +35,9 @@
       </tbody>
     </table>
   </div>
+  <% if (users.some((u) => !u.viewable)) { %>
+    <p class="muted hint">“Not available” passwords were set before viewing was added. Edit the user and set a new password to see it here.</p>
+  <% } %>
 </section>
+<script src="/js/users.js"></script>
 <%- include('partials/bottom') %>

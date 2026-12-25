@@ -3,6 +3,8 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
 const db = require('../db');
+const vault = require('../vault');
+const captcha = require('../captcha');
 const { sendCsv } = require('../format');
 const { logIn } = require('../middleware/authMiddleware');
 const { text, checkProfile, checkPassword, isDuplicate } = require('./validate');
@@ -33,7 +35,11 @@ router.post('/users/new', async (req, res, next) => {
   try {
     const error = checkProfile(values) || checkPassword(req.body.password);
     if (error) return fail(error);
-    db.users.create({ ...values, passwordHash: await bcrypt.hash(req.body.password, 12) });
+    db.users.create({
+      ...values,
+      passwordHash: await bcrypt.hash(req.body.password, 12),
+      passwordView: vault.seal(req.body.password),
+    });
     db.logs.add('Users', `${req.user.username} created ${values.username} (${values.role})`);
     res.redirect('/admin/users');
   } catch (err) {
@@ -64,7 +70,7 @@ router.post('/users/:id', async (req, res, next) => {
     const passwordHash = password ? await bcrypt.hash(password, 12) : null;
     db.users.update(target.id, values);
     if (passwordHash) {
-      db.users.setPassword(target.id, passwordHash);
+      db.users.setPassword(target.id, passwordHash, vault.seal(password));
       if (isSelf) logIn(res, db.users.byId(target.id));
     }
     db.logs.add('Users', `${req.user.username} edited ${values.username} (${values.role})${password ? ' and set a new password' : ''}`);
@@ -75,6 +81,13 @@ router.post('/users/:id', async (req, res, next) => {
   }
 });
 
+// Every view is written to the activity log.
+router.post('/users/:id/password', (req, res) => {
+  const password = vault.open(req.target.password_view);
+  if (password !== null) db.logs.add('Password', `${req.user.username} viewed the password of ${req.target.username}`);
+  res.json({ password });
+});
+
 router.post('/users/:id/delete', (req, res) => {
   if (req.target.id === req.user.id) {
     return res.status(400).render('message', { title: 'Not possible', text: 'You cannot delete your own account.' });
@@ -82,6 +95,19 @@ router.post('/users/:id/delete', (req, res) => {
   db.users.remove(req.target.id);
   db.logs.add('Users', `${req.user.username} deleted ${req.target.username}`);
   res.redirect('/admin/users');
+});
+
+/* ---------- Security ---------- */
+
+router.get('/security', (req, res) => res.render('security', { captchaOn: captcha.isOn(), blocked: captcha.blocked }));
+
+router.post('/security/captcha', (req, res) => {
+  const on = req.body.on === '1';
+  if (!captcha.blocked && ['0', '1'].includes(req.body.on) && on !== captcha.isOn()) {
+    db.settings.setCaptcha(on);
+    db.logs.add('Security', `${req.user.username} turned the login CAPTCHA ${on ? 'on' : 'off'}`);
+  }
+  res.redirect('/admin/security');
 });
 
 /* ---------- Activity log ---------- */

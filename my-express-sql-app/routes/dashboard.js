@@ -2,6 +2,7 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
 const db = require('../db');
+const vault = require('../vault');
 const engine = require('../bot/engine');
 const { sendCsv } = require('../format');
 const { logIn } = require('../middleware/authMiddleware');
@@ -69,7 +70,7 @@ router.post('/account/password', async (req, res, next) => {
     const error = checkPassword(password) || (password !== confirm ? 'The new passwords do not match.' : null);
     if (error) return fail(error);
 
-    db.users.setPassword(req.user.id, await bcrypt.hash(password, 12));
+    db.users.setPassword(req.user.id, await bcrypt.hash(password, 12), vault.seal(password));
     db.logs.add('Password', `${req.user.username} changed their password`);
     logIn(res, db.users.byId(req.user.id));
     res.render('account', { error: null, success: 'Password changed. Other devices have been logged out.' });

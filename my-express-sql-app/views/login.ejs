@@ -9,7 +9,7 @@
         <input type="password" name="password" autocomplete="current-password" required>
       </label>
       <% if (captchaKey) { %>
-        <div class="g-recaptcha" data-sitekey="<%= process.env.RECAPTCHA_SITE_KEY %>"></div>
+        <div class="g-recaptcha" data-sitekey="<%= captchaKey %>"></div>
         <script src="https://www.google.com/recaptcha/api.js" async defer></script>
       <% } %>
       <button class="primary">Log in</button>

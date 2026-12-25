@@ -14,6 +14,7 @@ if (!process.env.JWT_SECRET) {
 const db = require('./db');
 const engine = require('./bot/engine');
 const format = require('./format');
+const vault = require('./vault');
 const { requireLogin, requireAdmin } = require('./middleware/authMiddleware');
 
 const PORT = process.env.PORT || 3000;
@@ -23,6 +24,7 @@ app.disable('x-powered-by');
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 app.locals.format = format;
+app.locals.passwordsViewable = vault.enabled;
 
 app.use((req, res, next) => {
   res.set({
@@ -65,7 +67,7 @@ const server = https.createServer(
 );
 
 server.listen(PORT, () => {
-  console.log(`Trading bot platform: https://localhost:${PORT}`);
+  console.log(`TITAN: https://localhost:${PORT}`);
   console.log(`Database file: ${db.file}`);
   if (db.users.count() === 0) console.log('No users yet. Open the address above to create the admin account.');
 });

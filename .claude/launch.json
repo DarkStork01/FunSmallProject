@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "trading-bot-platform",
+      "name": "titan",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "my-express-sql-app", "start"],
       "port": 3000,
