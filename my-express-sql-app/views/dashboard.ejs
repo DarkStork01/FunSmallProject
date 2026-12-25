@@ -5,7 +5,7 @@
     <p class="muted" id="context">Loading…</p>
   </div>
   <div class="actions">
-    <span class="status" id="bot-status"></span>
+    <div><span class="status" id="bot-status"></span><small class="note" id="bot-note"></small></div>
     <% if (user.role === 'admin') { %><a class="button" href="/bot">Manage bot</a><% } %>
   </div>
 </div>
@@ -18,6 +18,26 @@
     <div class="tile"><span>Profit today</span><strong id="today"></strong><small>Closed trades</small></div>
     <div class="tile"><span>Win rate</span><strong id="win-rate"></strong><small id="win-note"></small></div>
     <div class="tile"><span>Open profit</span><strong id="open-profit"></strong><small id="open-note"></small></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Price chart</h2>
+      <div class="switch" role="group" aria-label="Choose a chart">
+        <button type="button" data-chart="market" aria-pressed="true">TradingView</button>
+        <button type="button" data-chart="bot" aria-pressed="false">Bot trades</button>
+      </div>
+    </div>
+    <div id="market-view">
+      <div class="price-chart" id="market-chart"></div>
+      <p class="credit">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener nofollow">TradingView</a></p>
+    </div>
+    <div id="bot-view" hidden>
+      <p class="empty" id="bot-empty">Start the bot to see its candles and trades here.</p>
+      <p class="legend" id="bot-legend" hidden></p>
+      <div class="price-chart" id="bot-chart" role="img" aria-label="The bot's candles, averages and trades. The trades are also in the tables below." hidden></div>
+      <p class="credit">TradingView Lightweight Charts™, © 2025 TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noopener nofollow">www.tradingview.com</a></p>
+    </div>
   </section>
 
   <section class="card">
@@ -42,5 +62,7 @@
     </section>
   </div>
 </div>
+<script src="/js/lightweight-charts.js" defer></script>
+<script src="/js/charts.js" defer></script>
 <script src="/js/dashboard.js" defer></script>
 <%- include('partials/bottom') %>

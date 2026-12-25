@@ -49,19 +49,19 @@
   const profit = ['Profit', (t) => signed(t.pnl), true, (t) => tone(t.pnl)];
 
   function render(data) {
-    const { settings, bot, balance, stats, open } = data;
-    const live = settings.mode === 'live';
+    const { settings, currency, bot, balance, stats, open } = data;
 
-    $('context').textContent = `${live ? 'Live' : 'Paper'} trading · ${settings.symbol} · ${settings.timeframe}`;
+    $('context').textContent = `${data.modeName} trading · ${settings.symbol} · ${settings.timeframe}`;
     $('bot-status').textContent = STATES[bot.state] + (bot.state === 'running' ? ` since ${when(bot.startedAt)}` : '');
     $('bot-status').className = `status ${bot.state}`;
+    $('bot-note').textContent = bot.note || '';
     $('problem').hidden = !bot.error;
     $('problem').textContent = bot.error || '';
 
     $('balance').textContent = balance === null ? '–' : money(balance);
-    $('balance-note').textContent = balance === null ? 'Not reported yet' : settings.currency;
+    $('balance-note').textContent = balance === null ? 'Not reported yet' : currency;
     profitInto($('total'), stats.total);
-    $('total-note').textContent = `${settings.currency}, ${plural(stats.closed, 'closed trade')}`;
+    $('total-note').textContent = `${currency}, ${plural(stats.closed, 'closed trade')}`;
     profitInto($('today'), stats.today);
     $('win-rate').textContent = stats.closed ? `${Math.round((stats.wins / stats.closed) * 100)}%` : '–';
     $('win-note').textContent = stats.closed ? `${stats.wins} of ${stats.closed} won` : 'No closed trades yet';
@@ -73,6 +73,8 @@
       ['Quantity', (t) => price(t.quantity), true],
       ['Entry', (t) => price(t.entry_price), true],
       ['Current', (t) => price(t.current_price), true],
+      ['Stop loss', (t) => (t.stop_loss ? price(t.stop_loss) : '–'), true],
+      ['Take profit', (t) => (t.take_profit ? price(t.take_profit) : '–'), true],
       profit,
       ['Opened', (t) => when(t.opened_at)],
     ], 'No open trades.');
@@ -91,8 +93,9 @@
         : [make('li', 'Nothing logged yet.', 'empty')])
     );
 
-    chart.update(data.curve, settings.currency);
     $('overview').hidden = false;
+    chart.update(data.curve, currency);
+    priceCharts.update(data);
   }
 
   /* ---------- Profit chart ---------- */

@@ -10,6 +10,8 @@
   --accent: light-dark(#1b64be, #6aabf1);
   --on-accent: light-dark(#ffffff, #0b0b0b);
   --series: light-dark(#257de0, #338ced);
+  --average-1: light-dark(#f47230, #e76624);
+  --average-2: light-dark(#257de0, #338ced);
   --up: light-dark(#006c10, #4cc95e);
   --down: light-dark(#b3261e, #f28b82);
   --good: #0aac23;
@@ -56,7 +58,7 @@ small { font-size: 13px; font-weight: 400; }
 .layout > main { padding: 28px; max-width: 1280px; width: 100%; }
 .page-head { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; }
 .page-head p { margin: 4px 0 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.actions, .actions form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-bottom: 20px; min-width: 0; }
 .card > :last-child, .card form > :last-child { margin-bottom: 0; }
 .narrow { max-width: 480px; }
@@ -73,6 +75,8 @@ input, select { display: block; width: 100%; margin-top: 4px; padding: 9px 10px;
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset:disabled, select:disabled { opacity: .6; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 16px; align-items: end; }
+/* Fields that only one kind of trading uses */
+form:has(option[value='demo']:checked) .not-demo, form:not(:has(option[value='demo']:checked)) .only-demo { display: none; }
 .g-recaptcha { margin-bottom: 14px; }
 .filters { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .filters select { width: 180px; }
@@ -98,6 +102,10 @@ button.link:hover { text-decoration: underline; }
 .status.stopping::before { background: var(--warning); }
 .status.error::before { background: var(--critical); }
 .page-head h1 + .status { margin-top: 6px; }
+.note { display: block; max-width: 420px; }
+ol { margin: 0 0 12px; padding-left: 20px; }
+li + li { margin-top: 6px; }
+.log li + li { margin-top: 0; }
 
 /* Summary numbers */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
@@ -133,7 +141,22 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .log .error span::before { content: 'Error: '; font-weight: 600; }
 .log .warn span::before { content: 'Warning: '; font-weight: 600; }
 
-/* Chart */
+/* Price charts */
+.card-head { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.card-head h2 { margin: 0; }
+.switch { display: flex; }
+.switch button { padding: 5px 12px; border-radius: 0; }
+.switch button:first-child { border-radius: 6px 0 0 6px; }
+.switch button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.switch [aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.price-chart { height: min(520px, 75vh); }
+.price-chart iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 6px; }
+.credit { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.legend b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.legend i { display: inline-block; width: 14px; height: 2px; margin-right: 6px; vertical-align: middle; }
+
+/* Profit chart */
 .chart { position: relative; }
 .chart svg { display: block; touch-action: pan-y; }
 .chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }

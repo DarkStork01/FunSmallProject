@@ -4,3 +4,6 @@ node_modules/
 
 # The app's built-in database
 my-express-sql-app/data/
+
+# Made by "npm run mt5:setup"
+my-express-sql-app/bot/mt5/python/

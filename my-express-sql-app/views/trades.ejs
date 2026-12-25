@@ -11,9 +11,10 @@
 <form class="filters" method="get" action="/trades" data-autosubmit>
   <label>Type
     <select name="mode">
-      <option value="">Paper and live</option>
-      <option value="paper" <%= filter.mode === 'paper' ? 'selected' : '' %>>Paper</option>
-      <option value="live" <%= filter.mode === 'live' ? 'selected' : '' %>>Live</option>
+      <option value="">All</option>
+      <% Object.entries(format.modes).forEach(([mode, name]) => { %>
+        <option value="<%= mode %>" <%= filter.mode === mode ? 'selected' : '' %>><%= name %></option>
+      <% }) %>
     </select>
   </label>
   <label>Status
@@ -43,7 +44,7 @@
         <tr>
           <td><%= t.symbol %></td>
           <td><%= t.side === 'long' ? 'Long' : 'Short' %></td>
-          <td><%= t.mode === 'live' ? 'Live' : 'Paper' %></td>
+          <td><%= format.modes[t.mode] %></td>
           <td><%= t.status === 'open' ? 'Open' : 'Closed' %></td>
           <td class="num"><%= format.price(t.quantity) %></td>
           <td class="num"><%= format.price(t.entry_price) %></td>

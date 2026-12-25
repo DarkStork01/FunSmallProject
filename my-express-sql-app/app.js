@@ -29,9 +29,11 @@ app.locals.passwordsViewable = vault.enabled;
 app.use((req, res, next) => {
   res.set({
     // Only this site's own files may load, plus Google's CAPTCHA on the login page.
+    // TradingView's chart is allowed only inside its own frame, where it cannot touch this site.
     'Content-Security-Policy':
       "default-src 'self'; script-src 'self' https://www.google.com https://www.gstatic.com; " +
-      "connect-src 'self' https://www.google.com; frame-src https://www.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+      "connect-src 'self' https://www.google.com; frame-src https://www.google.com https://www.tradingview-widget.com; " +
+      "style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
       "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin',
@@ -40,6 +42,8 @@ app.use((req, res, next) => {
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
+app.get('/js/lightweight-charts.js', (req, res) =>
+  res.sendFile(path.join(__dirname, 'node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js')));
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 
@@ -88,3 +92,4 @@ async function shutdown() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+process.on('SIGHUP', shutdown); // the console window was closed

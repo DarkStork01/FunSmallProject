@@ -10,6 +10,29 @@ fs.mkdirSync(path.dirname(file), { recursive: true });
 const db = new Database(file);
 db.pragma('journal_mode = WAL');
 
+// mode: paper = simulator, demo = MetaTrader 5 demo account, live = real money.
+// account and ticket: the broker's numbers for the account and the trade. Paper trades have none.
+const TRADES_TABLE = `
+  CREATE TABLE IF NOT EXISTS trades (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    symbol        TEXT NOT NULL,
+    side          TEXT NOT NULL CHECK (side IN ('long', 'short')),
+    mode          TEXT NOT NULL CHECK (mode IN ('paper', 'demo', 'live')),
+    account       TEXT NOT NULL DEFAULT '',
+    ticket        TEXT,
+    status        TEXT NOT NULL CHECK (status IN ('open', 'closed')),
+    quantity      REAL NOT NULL,
+    entry_price   REAL NOT NULL,
+    current_price REAL NOT NULL,
+    stop_loss     REAL,
+    take_profit   REAL,
+    exit_price    REAL,
+    fee           REAL NOT NULL DEFAULT 0,
+    pnl           REAL,
+    opened_at     TEXT NOT NULL,
+    closed_at     TEXT
+  )`;
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -33,22 +56,7 @@ db.exec(`
     value TEXT NOT NULL
   );
 
-  CREATE TABLE IF NOT EXISTS trades (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    symbol        TEXT NOT NULL,
-    side          TEXT NOT NULL CHECK (side IN ('long', 'short')),
-    mode          TEXT NOT NULL CHECK (mode IN ('paper', 'live')),
-    status        TEXT NOT NULL CHECK (status IN ('open', 'closed')),
-    quantity      REAL NOT NULL,
-    entry_price   REAL NOT NULL,
-    current_price REAL NOT NULL,
-    exit_price    REAL,
-    fee           REAL NOT NULL DEFAULT 0,
-    pnl           REAL,
-    opened_at     TEXT NOT NULL,
-    closed_at     TEXT
-  );
-  CREATE INDEX IF NOT EXISTS trades_by_status ON trades (mode, status, closed_at);
+  ${TRADES_TABLE};
 
   CREATE TABLE IF NOT EXISTS bot_logs (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,6 +70,22 @@ db.exec(`
 if (!db.pragma('table_info(users)').some((column) => column.name === 'password_view')) {
   db.exec('ALTER TABLE users ADD COLUMN password_view TEXT');
 }
+
+// Databases made before MetaTrader 5 support refuse 'demo' trades. SQLite cannot change such a rule,
+// so the trades move to a new table. It happens completely or not at all.
+if (!db.pragma('table_info(trades)').some((column) => column.name === 'ticket')) {
+  const kept = 'id, symbol, side, mode, status, quantity, entry_price, current_price, exit_price, fee, pnl, opened_at, closed_at';
+  db.transaction(() => {
+    db.exec('ALTER TABLE trades RENAME TO old_trades');
+    db.exec(TRADES_TABLE);
+    db.exec(`INSERT INTO trades (${kept}) SELECT ${kept} FROM old_trades`);
+    db.exec('DROP TABLE old_trades'); // also drops its index, which is made again below
+  }).immediate();
+}
+db.exec(`
+  CREATE INDEX IF NOT EXISTS trades_by_status ON trades (mode, status, closed_at);
+  CREATE UNIQUE INDEX IF NOT EXISTS trades_by_ticket ON trades (account, ticket);
+`);
 
 const now = () => new Date().toISOString();
 
@@ -109,6 +133,7 @@ const DEFAULT_SETTINGS = {
   timeframe: '1h',
   currency: 'USDT',
   orderSize: 100,
+  lots: 0.01,
   stopLoss: 2,
   takeProfit: 4,
   maxOpenTrades: 3,
@@ -132,54 +157,71 @@ const settings = {
   setCaptcha: (on) => writeKey('captcha', on),
   getBalance: (mode) => readKey(`balance_${mode}`) ?? null,
   setBalance: (mode, amount) => writeKey(`balance_${mode}`, amount),
+  // The broker account in use: { id, currency }. Empty for paper trading.
+  getAccount: (mode) => readKey(`account_${mode}`) ?? { id: '', currency: null },
+  setAccount: (mode, account) => writeKey(`account_${mode}`, account),
+  // What the bot itself wants to remember.
+  getMemory: (mode, key) => readKey(`memory_${mode}_${key}`) ?? null,
+  setMemory: (mode, key, value) => writeKey(`memory_${mode}_${key}`, value),
 };
 
 /* ---------- Trades ---------- */
+
+// A "book" is { mode, account }: the trades of one account.
 
 function profit(trade, price, fee) {
   const move = trade.side === 'long' ? price - trade.entry_price : trade.entry_price - price;
   return move * trade.quantity - fee;
 }
 
+// For an open trade, "pnl" is the profit if it were closed at the current price:
+// the broker's own figure when there is one, otherwise calculated.
+const withProfit = (t) => (t.status === 'open' && t.pnl === null ? { ...t, pnl: profit(t, t.current_price, t.fee) } : t);
+
 const trades = {
   byId: (id) => db.prepare('SELECT * FROM trades WHERE id = ?').get(id),
 
-  open({ symbol, side, mode, quantity, price }) {
+  open({ mode, account }, { symbol, side, quantity, price, stopLoss = null, takeProfit = null, ticket = null, time = now() }) {
     return Number(
       db
         .prepare(
-          `INSERT INTO trades (symbol, side, mode, status, quantity, entry_price, current_price, opened_at)
-           VALUES (?, ?, ?, 'open', ?, ?, ?, ?)`
+          `INSERT INTO trades (symbol, side, mode, account, ticket, status, quantity, entry_price, current_price, stop_loss, take_profit, opened_at)
+           VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`
         )
-        .run(symbol, side, mode, quantity, price, price, now()).lastInsertRowid
+        .run(symbol, side, mode, account, ticket, quantity, price, price, stopLoss, takeProfit, time).lastInsertRowid
     );
   },
 
-  setPrice: (id, price) =>
-    db.prepare("UPDATE trades SET current_price = ? WHERE id = ? AND status = 'open'").run(price, id),
+  setPrice: (id, price, pnl = null) =>
+    db.prepare("UPDATE trades SET current_price = ?, pnl = ? WHERE id = ? AND status = 'open'").run(price, pnl, id),
 
-  close(trade, { price, fee }) {
-    const pnl = profit(trade, price, fee);
+  close(trade, { price, fee, pnl = profit(trade, price, fee), time = now() }) {
     db.prepare(
       `UPDATE trades SET status = 'closed', current_price = ?, exit_price = ?, fee = ?, pnl = ?, closed_at = ?
        WHERE id = ?`
-    ).run(price, price, fee, pnl, now(), trade.id);
+    ).run(price, price, fee, pnl, time, trade.id);
     return pnl;
   },
 
-  // Open trades, with "pnl" being the profit if they were closed at the current price.
-  openList: (mode) =>
+  openList: ({ mode, account }) =>
     db
-      .prepare("SELECT * FROM trades WHERE mode = ? AND status = 'open' ORDER BY id DESC")
-      .all(mode)
-      .map((t) => ({ ...t, pnl: profit(t, t.current_price, t.fee) })),
+      .prepare("SELECT * FROM trades WHERE mode = ? AND account = ? AND status = 'open' ORDER BY id DESC")
+      .all(mode, account)
+      .map(withProfit),
 
-  recentClosed: (mode, limit) =>
+  recentClosed: ({ mode, account }, limit) =>
     db
-      .prepare("SELECT * FROM trades WHERE mode = ? AND status = 'closed' ORDER BY closed_at DESC, id DESC LIMIT ?")
-      .all(mode, limit),
+      .prepare("SELECT * FROM trades WHERE mode = ? AND account = ? AND status = 'closed' ORDER BY closed_at DESC, id DESC LIMIT ?")
+      .all(mode, account, limit),
 
-  stats(mode) {
+  // Trades of one symbol that were open at some moment since the given time, for the chart.
+  since: ({ mode, account }, symbol, time) =>
+    db
+      .prepare("SELECT * FROM trades WHERE mode = ? AND account = ? AND symbol = ? AND (status = 'open' OR closed_at >= ?) ORDER BY id")
+      .all(mode, account, symbol, time)
+      .map(withProfit),
+
+  stats({ mode, account }) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     return db
@@ -188,19 +230,19 @@ const trades = {
                 COALESCE(SUM(pnl > 0), 0) AS wins,
                 COALESCE(SUM(pnl), 0) AS total,
                 COALESCE(SUM(CASE WHEN closed_at >= ? THEN pnl END), 0) AS today
-         FROM trades WHERE mode = ? AND status = 'closed'`
+         FROM trades WHERE mode = ? AND account = ? AND status = 'closed'`
       )
-      .get(today.toISOString(), mode);
+      .get(today.toISOString(), mode, account);
   },
 
   // Running total of profit after each closed trade, thinned to about 400 points for the chart.
-  profitCurve(mode) {
+  profitCurve({ mode, account }) {
     const rows = db
       .prepare(
         `SELECT closed_at AS time, SUM(pnl) OVER (ORDER BY closed_at, id) AS total
-         FROM trades WHERE mode = ? AND status = 'closed' ORDER BY closed_at, id`
+         FROM trades WHERE mode = ? AND account = ? AND status = 'closed' ORDER BY closed_at, id`
       )
-      .all(mode);
+      .all(mode, account);
     const step = Math.ceil(rows.length / 400) || 1;
     return rows.filter((_, i) => i % step === 0 || i === rows.length - 1);
   },
@@ -216,7 +258,7 @@ const trades = {
       rows: db
         .prepare(`SELECT * FROM trades ${filter} ORDER BY id DESC LIMIT ? OFFSET ?`)
         .all(...values, limit, offset)
-        .map((t) => (t.status === 'open' ? { ...t, pnl: profit(t, t.current_price, t.fee) } : t)),
+        .map(withProfit),
     };
   },
 };

@@ -1,16 +1,27 @@
 // Runs the bot in bot/bot.js and gives it the "ctx" object described in that file.
+const path = require('path');
 const db = require('../db');
+const format = require('../format');
 
 const STOP_TIMEOUT = 10_000;
 
-let status = { state: 'stopped', startedAt: null, error: null };
-let run = null; // the current run: { bot, ctx, stopped, wake }
+let status = { state: 'stopped', startedAt: null, error: null, note: null };
+let run = null; // the current run: { bot, ctx, account, stopped, wake, loops, ending }
+let chart = null; // what the bot last drew with ctx.showChart
+
+function finite(value, name) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) throw new Error(`${name} must be a number, got: ${value}`);
+  return number;
+}
 
 function positive(value, name) {
   const number = Number(value);
   if (!Number.isFinite(number) || number <= 0) throw new Error(`${name} must be a number above 0, got: ${value}`);
   return number;
 }
+
+const isoTime = (time) => (time === undefined ? undefined : new Date(time).toISOString());
 
 function openTradeById(id) {
   const trade = db.trades.byId(id);
@@ -20,6 +31,8 @@ function openTradeById(id) {
 }
 
 function createContext(current, settings) {
+  const book = () => ({ mode: settings.mode, account: current.account });
+
   const ctx = {
     settings,
 
@@ -29,6 +42,10 @@ function createContext(current, settings) {
 
     log(message, level = 'info') {
       db.botLogs.add(['info', 'warn', 'error'].includes(level) ? level : 'info', String(message));
+    },
+
+    note(text) {
+      if (!current.stopped) status = { ...status, note: String(text) };
     },
 
     sleep(ms) {
@@ -46,53 +63,75 @@ function createContext(current, settings) {
 
     every(ms, fn) {
       positive(ms, 'ms');
-      (async () => {
+      const loop = async () => {
+        let problem = null; // the last error, so one that lasts is logged once instead of filling the log
         while (!current.stopped) {
           try {
             await fn();
+            if (problem) ctx.log('Working again');
+            problem = null;
           } catch (err) {
-            ctx.log(err?.message || err, 'error');
+            const message = String(err?.message || err);
+            if (message !== problem) ctx.log(message, 'error');
+            problem = message;
           }
           await ctx.sleep(ms);
         }
-      })();
+      };
+      current.loops.push(loop());
+    },
+
+    setAccount(id, currency) {
+      current.account = String(id);
+      db.settings.setAccount(settings.mode, { id: current.account, currency });
     },
 
     setBalance(amount) {
-      const number = Number(amount);
-      if (!Number.isFinite(number)) throw new Error(`Balance must be a number, got: ${amount}`);
-      db.settings.setBalance(settings.mode, number);
+      db.settings.setBalance(settings.mode, finite(amount, 'Balance'));
     },
 
-    openTrade({ symbol = settings.symbol, side, quantity, price }) {
+    openTrade({ symbol = settings.symbol, side, quantity, price, stopLoss, takeProfit, ticket, time }) {
       if (side !== 'long' && side !== 'short') throw new Error(`side must be 'long' or 'short', got: ${side}`);
-      const trade = {
+      const id = db.trades.open(book(), {
         symbol: String(symbol),
         side,
-        mode: settings.mode,
         quantity: positive(quantity, 'quantity'),
         price: positive(price, 'price'),
-      };
-      const id = db.trades.open(trade);
-      ctx.log(`Opened ${side} ${trade.symbol}: ${trade.quantity} at ${trade.price}`);
+        stopLoss: stopLoss ? positive(stopLoss, 'stopLoss') : null,
+        takeProfit: takeProfit ? positive(takeProfit, 'takeProfit') : null,
+        ticket: ticket ? String(ticket) : null,
+        time: isoTime(time),
+      });
+      ctx.log(`Opened ${side} ${symbol}: ${format.price(quantity)} at ${format.price(price)}`);
       return id;
     },
 
-    updatePrice(id, price) {
+    updatePrice(id, price, profit) {
       openTradeById(id);
-      db.trades.setPrice(id, positive(price, 'price'));
+      db.trades.setPrice(id, positive(price, 'price'), profit === undefined ? null : finite(profit, 'profit'));
     },
 
-    closeTrade(id, { price, fee = 0 }) {
+    closeTrade(id, { price, fee = 0, profit, time, why }) {
       const trade = openTradeById(id);
-      const total = Number(fee);
-      if (!Number.isFinite(total)) throw new Error(`fee must be a number, got: ${fee}`);
-      const pnl = db.trades.close(trade, { price: positive(price, 'price'), fee: total });
-      ctx.log(`Closed ${trade.side} ${trade.symbol} at ${price}: ${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}`);
+      const pnl = db.trades.close(trade, {
+        price: positive(price, 'price'),
+        fee: finite(fee, 'fee'),
+        pnl: profit === undefined ? undefined : finite(profit, 'profit'),
+        time: isoTime(time),
+      });
+      ctx.log(`Closed ${trade.side} ${trade.symbol} at ${format.price(price)}: ${format.signed(pnl)}${why ? ` (${why})` : ''}`);
       return pnl;
     },
 
-    openTrades: () => db.trades.openList(settings.mode),
+    openTrades: () => db.trades.openList(book()),
+    totalProfit: () => db.trades.stats(book()).total,
+
+    showChart({ symbol, candles, lines = [] }) {
+      chart = { ...book(), symbol, timeframe: settings.timeframe, candles, lines };
+    },
+
+    save: (key, value) => db.settings.setMemory(settings.mode, key, value),
+    load: (key) => db.settings.getMemory(settings.mode, key),
   };
   return ctx;
 }
@@ -102,26 +141,43 @@ function halt(current) {
   for (const finish of [...current.wake]) finish();
 }
 
+// Ends a run and waits for the bot's own stop() and its ctx.every() functions. They may still be busy with an order,
+// so "run" is kept until they are done: a new start is refused meanwhile, and two bots never trade at the same time.
+async function end(current, after, options) {
+  halt(current);
+  status = { ...status, state: 'stopping', note: null };
+  try {
+    if (typeof current.bot.stop === 'function') await current.bot.stop(current.ctx, options);
+  } catch (err) {
+    db.botLogs.add('error', `Error while stopping: ${err?.message || err}`);
+  }
+  await Promise.allSettled(current.loops);
+  run = null;
+  status = { startedAt: null, error: null, note: null, ...after };
+}
+
 // The bot broke: stop it and show why on the dashboard.
 function fail(err) {
   const message = String(err?.message || err);
-  if (run) halt(run);
-  run = null;
-  status = { state: 'error', startedAt: null, error: message };
   db.botLogs.add('error', `Bot stopped because of an error: ${message}`);
+  const after = { state: 'error', error: message };
+  if (!run) status = { startedAt: null, note: null, ...after };
+  else if (!run.ending) run.ending = end(run, after);
 }
 
 function start() {
   if (run) throw new Error('The bot is already running.');
 
   const settings = Object.freeze(db.settings.get());
-  const current = { stopped: false, wake: new Set() };
+  const current = { stopped: false, wake: new Set(), loops: [], ending: null, account: db.settings.getAccount(settings.mode).id };
   current.ctx = createContext(current, settings);
 
   try {
-    // Load the file fresh, so a newly pasted bot works without restarting the website.
+    // Load the bot's files fresh, so changes to them work without restarting the website.
     const botFile = require.resolve(process.env.BOT_FILE || './bot');
-    delete require.cache[botFile];
+    for (const file of Object.keys(require.cache)) {
+      if (file === botFile || (path.dirname(file) === __dirname && file !== __filename)) delete require.cache[file];
+    }
     current.bot = require(botFile);
     if (typeof current.bot.start !== 'function') throw new Error('bot/bot.js must export a start(ctx) function.');
   } catch (err) {
@@ -129,8 +185,9 @@ function start() {
   }
 
   run = current;
-  status = { state: 'running', startedAt: new Date().toISOString(), error: null };
-  db.botLogs.add('info', `Bot started (${settings.mode}, ${settings.symbol}, ${settings.timeframe})`);
+  chart = null;
+  status = { state: 'running', startedAt: new Date().toISOString(), error: null, note: null };
+  db.botLogs.add('info', `Bot started (${format.modes[settings.mode]}, ${settings.symbol}, ${settings.timeframe})`);
 
   // Not awaited: a bot may loop inside start() for as long as it runs.
   (async () => current.bot.start(current.ctx))().catch((err) => {
@@ -139,31 +196,19 @@ function start() {
   });
 }
 
-async function stop() {
-  if (!run || run.stopped) return;
+// Resolves when the bot has stopped, or after 10 seconds. If it is not done by then, it stays "stopping".
+async function stop(options) {
+  if (!run) return;
   const current = run;
-  halt(current);
-  status = { ...status, state: 'stopping' };
-
+  if (!current.ending) {
+    current.ending = end(current, { state: 'stopped' }, options).then(() => db.botLogs.add('info', 'Bot stopped'));
+  }
   let timer;
-  try {
-    if (typeof current.bot.stop === 'function') {
-      await Promise.race([
-        current.bot.stop(current.ctx),
-        new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error('stop() took longer than 10 seconds')), STOP_TIMEOUT);
-        }),
-      ]);
-    }
-  } catch (err) {
-    db.botLogs.add('error', `Error while stopping: ${err?.message || err}`);
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, STOP_TIMEOUT, true); });
+  if ((await Promise.race([current.ending, late])) === true) {
+    db.botLogs.add('warn', 'The bot is still finishing its last step. It cannot be started again until that is done.');
   }
   clearTimeout(timer);
-
-  if (run !== current) return; // it failed while stopping, and fail() already set the status
-  run = null;
-  status = { state: 'stopped', startedAt: null, error: null };
-  db.botLogs.add('info', 'Bot stopped');
 }
 
 module.exports = {
@@ -172,4 +217,5 @@ module.exports = {
   fail,
   isActive: () => run !== null,
   getStatus: () => ({ ...status }),
+  getChart: () => chart,
 };

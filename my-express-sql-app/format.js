@@ -10,6 +10,9 @@ function csvCell(value) {
 }
 
 module.exports = {
+  modes: { paper: 'Paper', demo: 'MT5 demo', live: 'Live' },
+  money,
+
   // +12.50 / −3.00 / 0.00
   signed(n) {
     const text = money(Math.abs(n));
