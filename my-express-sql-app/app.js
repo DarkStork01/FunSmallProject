@@ -13,6 +13,7 @@ if (!process.env.JWT_SECRET) {
 
 const db = require('./db');
 const engine = require('./bot/engine');
+const telegram = require('./telegram');
 const format = require('./format');
 const vault = require('./vault');
 const { requireLogin, requireAdmin } = require('./middleware/authMiddleware');
@@ -74,6 +75,7 @@ server.listen(PORT, () => {
   console.log(`TITAN: https://localhost:${PORT}`);
   console.log(`Database file: ${db.file}`);
   if (db.users.count() === 0) console.log('No users yet. Open the address above to create the admin account.');
+  telegram.start();
 });
 
 // A forgotten "await" in the bot must stop the bot, not the website.
@@ -86,7 +88,7 @@ let closing = false;
 async function shutdown() {
   if (closing) return;
   closing = true;
-  await engine.stop();
+  await Promise.all([telegram.stop(), engine.stop({ shutdown: true })]);
   db.close();
   process.exit(0);
 }

@@ -1,18 +1,26 @@
-// Keeps the Bot page up to date while the bot runs. The settings are locked then, so reloading loses nothing.
+// Keeps the Bot page up to date. The bot can also be started, stopped and set up elsewhere, for example in Telegram.
 (() => {
-  const { shown } = document.currentScript.dataset; // the state and newest log entry this page was made with
+  const { shown } = document.currentScript.dataset; // what this page was made with
+  const note = document.getElementById('bot-note');
+
+  // Reloading would lose what was typed into the settings. After a mistake in them, the page shows them still unsaved.
+  let edited = location.pathname === '/bot/settings';
+  document.querySelector('form[action="/bot/settings"]').addEventListener('input', () => { edited = true; });
 
   async function look() {
     try {
-      const response = await fetch('/api/overview');
-      if (response.status === 401) return location.replace('/login');
+      const response = await fetch('/bot/state');
+      if (response.redirected) return location.replace('/login');
       if (response.ok) {
-        const { bot, logs } = await response.json();
-        if (`${bot.state} ${logs.length ? logs[0].id : 0}` !== shown) {
-          // After a refused form this page has the form's address, and reloading that would send the form again.
-          return location.pathname === '/bot' ? location.reload() : location.replace('/bot');
+        const now = await response.json();
+        const changed = now.shown !== shown;
+        // After a refused form this page has the form's address, and reloading that would send the form again.
+        if (changed && !edited) return location.pathname === '/bot' ? location.reload() : location.replace('/bot');
+        if (!changed) note.textContent = now.note || '';
+        else if (!note.querySelector('a')) {
+          const link = Object.assign(document.createElement('a'), { href: '/bot', textContent: 'Show it' });
+          note.replaceChildren('Something has changed. ', link, '. Settings that you did not save are lost then.');
         }
-        document.getElementById('bot-note').textContent = bot.note || '';
       }
     } catch {} // the server is away for a moment
     setTimeout(look, 2000);

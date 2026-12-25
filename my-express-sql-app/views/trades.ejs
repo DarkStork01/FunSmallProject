@@ -34,9 +34,9 @@
     <table>
       <thead>
         <tr>
-          <th>Symbol</th><th>Side</th><th>Type</th><th>Status</th>
+          <th>Symbol</th><th>Side</th><th>Type</th><th>Opened by</th><th>Status</th>
           <th class="num">Quantity</th><th class="num">Entry</th><th class="num">Exit</th>
-          <th class="num">Fee</th><th class="num">Profit</th><th>Opened</th><th>Closed</th>
+          <th class="num">Fee</th><th class="num">Profit</th><th>Opened</th><th>Closed</th><th>Why it closed</th>
         </tr>
       </thead>
       <tbody>
@@ -45,6 +45,7 @@
           <td><%= t.symbol %></td>
           <td><%= t.side === 'long' ? 'Long' : 'Short' %></td>
           <td><%= format.modes[t.mode] %></td>
+          <td><%= t.manual ? 'Hand' : 'Bot' %></td>
           <td><%= t.status === 'open' ? 'Open' : 'Closed' %></td>
           <td class="num"><%= format.price(t.quantity) %></td>
           <td class="num"><%= format.price(t.entry_price) %></td>
@@ -53,6 +54,7 @@
           <td class="num <%= format.tone(t.pnl) %>"><%= format.signed(t.pnl) %></td>
           <td><time datetime="<%= t.opened_at %>"><%= t.opened_at %></time></td>
           <td><% if (t.closed_at) { %><time datetime="<%= t.closed_at %>"><%= t.closed_at %></time><% } else { %>–<% } %></td>
+          <td><%= t.closed_by || '–' %></td>
         </tr>
       <% }) %>
       </tbody>

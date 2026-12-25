@@ -12,6 +12,8 @@ db.pragma('journal_mode = WAL');
 
 // mode: paper = simulator, demo = MetaTrader 5 demo account, live = real money.
 // account and ticket: the broker's numbers for the account and the trade. Paper trades have none.
+// manual: 1 when a person opened it. levels_since: when its stop loss or take profit was changed last.
+// closed_by: what ended it, such as "Stop loss".
 const TRADES_TABLE = `
   CREATE TABLE IF NOT EXISTS trades (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -30,7 +32,10 @@ const TRADES_TABLE = `
     fee           REAL NOT NULL DEFAULT 0,
     pnl           REAL,
     opened_at     TEXT NOT NULL,
-    closed_at     TEXT
+    closed_at     TEXT,
+    manual        INTEGER NOT NULL DEFAULT 0,
+    levels_since  TEXT,
+    closed_by     TEXT
   )`;
 
 db.exec(`
@@ -58,6 +63,16 @@ db.exec(`
 
   ${TRADES_TABLE};
 
+  -- Telegram accounts that may use the bot. Each belongs to one admin.
+  CREATE TABLE IF NOT EXISTS telegram_links (
+    telegram_id   INTEGER PRIMARY KEY,
+    user_id       INTEGER NOT NULL,
+    token_version INTEGER NOT NULL,
+    name          TEXT NOT NULL,
+    alerts        INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS bot_logs (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     level   TEXT NOT NULL,
@@ -66,14 +81,14 @@ db.exec(`
   );
 `);
 
-// Databases made before passwords could be viewed do not have this column yet.
-if (!db.pragma('table_info(users)').some((column) => column.name === 'password_view')) {
-  db.exec('ALTER TABLE users ADD COLUMN password_view TEXT');
-}
+// Databases made by an earlier version do not have every column yet.
+const hasColumn = (table, name) => db.pragma(`table_info(${table})`).some((column) => column.name === name);
+
+if (!hasColumn('users', 'password_view')) db.exec('ALTER TABLE users ADD COLUMN password_view TEXT');
 
 // Databases made before MetaTrader 5 support refuse 'demo' trades. SQLite cannot change such a rule,
 // so the trades move to a new table. It happens completely or not at all.
-if (!db.pragma('table_info(trades)').some((column) => column.name === 'ticket')) {
+if (!hasColumn('trades', 'ticket')) {
   const kept = 'id, symbol, side, mode, status, quantity, entry_price, current_price, exit_price, fee, pnl, opened_at, closed_at';
   db.transaction(() => {
     db.exec('ALTER TABLE trades RENAME TO old_trades');
@@ -81,6 +96,9 @@ if (!db.pragma('table_info(trades)').some((column) => column.name === 'ticket'))
     db.exec(`INSERT INTO trades (${kept}) SELECT ${kept} FROM old_trades`);
     db.exec('DROP TABLE old_trades'); // also drops its index, which is made again below
   }).immediate();
+}
+for (const [name, type] of [['manual', 'INTEGER NOT NULL DEFAULT 0'], ['levels_since', 'TEXT'], ['closed_by', 'TEXT']]) {
+  if (!hasColumn('trades', name)) db.exec(`ALTER TABLE trades ADD COLUMN ${name} ${type}`);
 }
 db.exec(`
   CREATE INDEX IF NOT EXISTS trades_by_status ON trades (mode, status, closed_at);
@@ -155,8 +173,17 @@ const settings = {
   save: (values) => writeKey('settings', values),
   getCaptcha: () => readKey('captcha') ?? true,
   setCaptcha: (on) => writeKey('captcha', on),
+  // Automatic trading. When it is off, the bot only does what a person tells it.
+  getAuto: () => readKey('auto') ?? true,
+  setAuto: (on) => writeKey('auto', on),
+  // Whether trading was on when the app ended, so that people can be told when it is back.
+  getWasRunning: () => readKey('was_running') ?? false,
+  setWasRunning: (on) => writeKey('was_running', on),
   getBalance: (mode) => readKey(`balance_${mode}`) ?? null,
   setBalance: (mode, amount) => writeKey(`balance_${mode}`, amount),
+  // When the prices of the open trades were read last.
+  getPricesAt: (mode) => readKey(`prices_at_${mode}`) ?? null,
+  setPricesAt: (mode, time) => writeKey(`prices_at_${mode}`, time),
   // The broker account in use: { id, currency }. Empty for paper trading.
   getAccount: (mode) => readKey(`account_${mode}`) ?? { id: '', currency: null },
   setAccount: (mode, account) => writeKey(`account_${mode}`, account),
@@ -179,27 +206,36 @@ function profit(trade, price, fee) {
 const withProfit = (t) => (t.status === 'open' && t.pnl === null ? { ...t, pnl: profit(t, t.current_price, t.fee) } : t);
 
 const trades = {
-  byId: (id) => db.prepare('SELECT * FROM trades WHERE id = ?').get(id),
+  byId(id) {
+    const trade = db.prepare('SELECT * FROM trades WHERE id = ?').get(id);
+    return trade && withProfit(trade);
+  },
 
-  open({ mode, account }, { symbol, side, quantity, price, stopLoss = null, takeProfit = null, ticket = null, time = now() }) {
+  open({ mode, account }, { symbol, side, quantity, price, stopLoss = null, takeProfit = null, ticket = null, manual = false, time = now() }) {
     return Number(
       db
         .prepare(
-          `INSERT INTO trades (symbol, side, mode, account, ticket, status, quantity, entry_price, current_price, stop_loss, take_profit, opened_at)
-           VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO trades (symbol, side, mode, account, ticket, status, quantity, entry_price, current_price, stop_loss, take_profit, manual, opened_at)
+           VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(symbol, side, mode, account, ticket, quantity, price, price, stopLoss, takeProfit, time).lastInsertRowid
+        .run(symbol, side, mode, account, ticket, quantity, price, price, stopLoss, takeProfit, manual ? 1 : 0, time).lastInsertRowid
     );
   },
 
   setPrice: (id, price, pnl = null) =>
     db.prepare("UPDATE trades SET current_price = ?, pnl = ? WHERE id = ? AND status = 'open'").run(price, pnl, id),
 
-  close(trade, { price, fee, pnl = profit(trade, price, fee), time = now() }) {
+  setLevels: (id, { stopLoss, takeProfit, since }) =>
+    db.prepare("UPDATE trades SET stop_loss = ?, take_profit = ?, levels_since = ? WHERE id = ? AND status = 'open'")
+      .run(stopLoss, takeProfit, since, id),
+
+  setQuantity: (id, quantity) => db.prepare("UPDATE trades SET quantity = ? WHERE id = ? AND status = 'open'").run(quantity, id),
+
+  close(trade, { price, fee, pnl = profit(trade, price, fee), time = now(), why = null }) {
     db.prepare(
-      `UPDATE trades SET status = 'closed', current_price = ?, exit_price = ?, fee = ?, pnl = ?, closed_at = ?
+      `UPDATE trades SET status = 'closed', current_price = ?, exit_price = ?, fee = ?, pnl = ?, closed_at = ?, closed_by = ?
        WHERE id = ?`
-    ).run(price, price, fee, pnl, time, trade.id);
+    ).run(price, price, fee, pnl, time, why, trade.id);
     return pnl;
   },
 
@@ -263,6 +299,23 @@ const trades = {
   },
 };
 
+/* ---------- Telegram ---------- */
+
+const LINKS = 'SELECT l.*, u.username FROM telegram_links l LEFT JOIN users u ON u.id = l.user_id';
+// A link ends when its user is deleted, is no longer an admin, or gets a new password.
+const VALID = "u.role = 'admin' AND u.token_version = l.token_version";
+
+const telegram = {
+  links: () => db.prepare(`${LINKS} WHERE ${VALID} ORDER BY l.created_at`).all(),
+  ended: () => db.prepare(`${LINKS} WHERE u.id IS NULL OR NOT (${VALID})`).all(),
+  // A Telegram account belongs to one admin: connecting it again replaces the old link.
+  link: (id, user, name) =>
+    db.prepare('INSERT OR REPLACE INTO telegram_links (telegram_id, user_id, token_version, name, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, user.id, user.token_version, name, now()),
+  unlink: (id) => db.prepare('DELETE FROM telegram_links WHERE telegram_id = ?').run(id).changes > 0,
+  setAlerts: (id, on) => db.prepare('UPDATE telegram_links SET alerts = ? WHERE telegram_id = ?').run(on ? 1 : 0, id),
+};
+
 /* ---------- Bot log ---------- */
 
 const BOT_LOG_LIMIT = 5000;
@@ -277,4 +330,4 @@ const botLogs = {
   latest: (limit) => db.prepare('SELECT * FROM bot_logs ORDER BY id DESC LIMIT ?').all(limit),
 };
 
-module.exports = { file, users, logs, settings, trades, botLogs, close: () => db.close() };
+module.exports = { file, users, logs, settings, trades, telegram, botLogs, close: () => db.close() };

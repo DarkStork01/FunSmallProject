@@ -32,6 +32,7 @@
 <% } %>
 
 <div class="columns">
+  <div>
   <section class="card">
     <h2>Settings</h2>
     <% if (active) { %><p class="muted">Stop the bot to change its settings.</p><% } %>
@@ -72,6 +73,57 @@
       <button class="primary" <%= active ? 'disabled' : '' %>>Save settings</button>
     </form>
   </section>
+
+  <section class="card" id="telegram">
+    <h2>Telegram</h2>
+    <% if (telegram.state === 'none') { %>
+      <p>Open, close and follow trades from your phone.</p>
+      <ol>
+        <li>In Telegram, open <strong>@BotFather</strong>, send <code>/newbot</code> and answer its questions. It gives you a token.</li>
+        <li>Put the token into the file <code>.env</code> in the project folder, as a new line: <code>TELEGRAM_BOT_TOKEN=…</code></li>
+        <li>Stop TITAN and start it again. Then you can connect your phone here.</li>
+      </ol>
+      <p class="muted">Keep the token private. Whoever has it controls that Telegram bot.</p>
+    <% } else if (telegram.state === 'problem') { %>
+      <p class="notice bad"><%= telegram.problem %></p>
+    <% } else if (telegram.state === 'connecting') { %>
+      <p class="muted">Connecting to Telegram…</p>
+    <% } else if (telegram.code) { %>
+      <div class="connect">
+        <a class="qr" href="<%= telegram.address %>" rel="noopener noreferrer" target="_blank" title="Open in Telegram"><%- telegram.qr %></a>
+        <div>
+          <p><strong>Scan this with the camera of your phone</strong>, open the link and press START in Telegram.</p>
+          <p>Or open <a href="https://t.me/<%= telegram.name %>" rel="noopener noreferrer" target="_blank">@<%= telegram.name %></a>
+            in Telegram, press START and send it this code: <strong class="code"><%= telegram.code %></strong></p>
+          <p class="muted">Works once, until <time datetime="<%= telegram.until %>"><%= telegram.until %></time>. Show it to nobody:
+            whoever uses it can trade with this bot.</p>
+        </div>
+      </div>
+    <% } else { %>
+      <p>Open, close and follow trades from your phone<%= telegram.links.length ? '' : ', and get a message when one opens or closes' %>.</p>
+      <form method="post" action="/bot/telegram/connect">
+        <button <%- telegram.links.length ? '' : 'class="primary"' %>><%= telegram.links.length ? 'Connect another phone' : 'Connect Telegram' %></button>
+      </form>
+    <% } %>
+    <% if (telegram.links.length) { %>
+      <ul class="log links">
+        <% telegram.links.forEach((l) => { %>
+          <li>
+            <span><strong><%= l.name %></strong> <small>connected by <%= l.username %>, <time datetime="<%= l.created_at %>"><%= l.created_at %></time></small></span>
+            <form method="post" action="/bot/telegram/disconnect" data-confirm="Disconnect <%= l.name %>?">
+              <button class="link danger" name="id" value="<%= l.telegram_id %>">Disconnect</button>
+            </form>
+          </li>
+        <% }) %>
+      </ul>
+    <% } %>
+    <% if (telegram.state !== 'none') { %>
+      <p class="muted hint">It works while this computer is on and TITAN is running.</p>
+    <% } %>
+  </section>
+  </div>
+
+  <div>
   <section class="card">
     <h2>Bot log</h2>
     <% if (logs.length === 0) { %>
@@ -84,18 +136,23 @@
       </ul>
     <% } %>
   </section>
-</div>
 
-<div class="columns">
   <section class="card">
-    <h2>How the bot trades</h2>
+    <div class="card-head">
+      <h2>Automatic trading is <%= auto ? 'on' : 'off' %></h2>
+      <form method="post" action="/bot/auto">
+        <button name="on" value="<%= auto ? 0 : 1 %>">Turn it <%= auto ? 'off' : 'on' %></button>
+      </form>
+    </div>
+    <% if (!auto) { %><p><%= active ? 'The bot opens nothing by itself now.' : 'When you start the bot, it opens nothing by itself.' %>
+      It only carries out orders from Telegram and watches the open trades.</p><% } %>
     <p>It follows the trend, using two moving averages of the price (EMA 9 and EMA 21). When the faster one crosses above the
       slower one it opens a long trade, when it crosses below, a short trade. A trade closes at its stop loss, at its take
       profit, or when the trend turns.</p>
     <p><strong>This rule is for practice, not for profit.</strong> Replayed on the prices of 2026, with the default settings, it
       lost money after fees on BTC/USDT, ETH/USDT and EUR/USDT.</p>
-    <p class="muted">It trades each trend once, so on 1h it often waits a day for the next trade. Try 1m to see it at work. The
-      bot does not start by itself after the app was restarted.</p>
+    <p class="muted">It trades each trend once, so on 1h it often waits a day for the next trade. Try 1m to see it at work. It
+      never closes a trade that was opened by hand. The bot does not start by itself after the app was restarted.</p>
   </section>
   <section class="card">
     <h2>Connect a MetaTrader 5 demo account</h2>
@@ -110,8 +167,9 @@
     <p>Most markets are closed at weekends and on holidays. The bot then waits. To try it on such a day, choose BTCUSD, if your
       broker has it.</p>
     <p class="muted">The bot uses the account MetaTrader is logged in to, so no password is needed here. It refuses accounts with
-      real money, and leaves trades you open yourself alone.</p>
+      real money, and leaves trades you open in MetaTrader yourself alone.</p>
   </section>
+  </div>
 </div>
-<% if (active) { %><script src="/js/bot.js" data-shown="<%= bot.state %> <%= logs.length ? logs[0].id : 0 %>"></script><% } %>
+<script src="/js/bot.js" data-shown="<%= shown %>"></script>
 <%- include('partials/bottom') %>

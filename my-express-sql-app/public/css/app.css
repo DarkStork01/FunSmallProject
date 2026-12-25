@@ -141,6 +141,18 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .log .error span::before { content: 'Error: '; font-weight: 600; }
 .log .warn span::before { content: 'Warning: '; font-weight: 600; }
 
+/* Telegram */
+.connect { display: flex; flex-wrap: wrap; gap: 16px 20px; }
+.connect > div { flex: 1 1 200px; }
+.qr { flex: none; width: 190px; }
+.qr svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.code { font-family: Consolas, monospace; font-size: 18px; white-space: nowrap; }
+.links { margin-top: 14px; border-top: 1px solid var(--line); }
+.links li { display: flex; gap: 4px 16px; justify-content: space-between; align-items: center; }
+.links li > span { min-width: 0; overflow-wrap: anywhere; }
+.links form { flex: none; }
+.links small { display: block; }
+
 /* Price charts */
 .card-head { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .card-head h2 { margin: 0; }

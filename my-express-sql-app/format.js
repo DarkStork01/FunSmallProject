@@ -22,6 +22,12 @@ module.exports = {
   tone: (n) => (money(Math.abs(n)) === '0.00' ? '' : n > 0 ? 'up' : 'down'),
   price: (n) => Number(n).toLocaleString('en-US', { maximumSignificantDigits: 8 }),
 
+  // Gives a calculated price as many digits as the current one, and at least five.
+  roundLike(value, price) {
+    const digits = String(price).replace(/e.*$/, '').replace('.', '').replace(/^0+/, '').length;
+    return Number(value.toPrecision(Math.max(5, digits)));
+  },
+
   sendCsv(res, filename, columns, rows) {
     const lines = [columns, ...rows.map((row) => columns.map((c) => row[c]))];
     res.attachment(filename).type('text/csv');

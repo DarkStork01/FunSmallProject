@@ -24,8 +24,11 @@ function startWorker() {
   if (!isReady()) {
     throw new Error('The MetaTrader 5 connection is not set up yet. Run "npm run mt5:setup" in the project folder once, then start the bot again.');
   }
-  // Python's own error reports go to the server console, not to the website.
-  const child = spawn(PYTHON, ['-I', '-u', WORKER], { windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] });
+  // Python's own error reports go to the server console, not to the website. Without the setting for OpenBLAS, a part
+  // of Python's number library, it reserves 500 MB of memory that it never uses.
+  const child = spawn(PYTHON, ['-I', '-u', WORKER], {
+    windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, OPENBLAS_NUM_THREADS: '1' },
+  });
   const waiting = new Map(); // request id -> { resolve, reject, timer }
   let lastId = 0;
 
@@ -34,7 +37,7 @@ function startWorker() {
 
     request(method, params, time = ANSWER_TIME) {
       return new Promise((resolve, reject) => {
-        if (worker.ended) return reject(problem('The MetaTrader connection has ended'));
+        if (worker.ended) return reject(problem('The MetaTrader connection has ended', false));
         const id = ++lastId;
         const timer = setTimeout(() => worker.end('MetaTrader 5 did not answer in time'), time);
         waiting.set(id, { resolve, reject, timer });
@@ -80,7 +83,9 @@ module.exports = (ctx) => {
   const { settings } = ctx;
   const missing = new Map(); // ticket -> how many checks in a row MetaTrader did not know it
   const reasons = new Map(); // ticket -> why the bot closed it
+  const worth = new Map(); // symbol -> what one lot earns when its price rises by 1
   let worker = null;
+  let closed = false; // after disconnect() there are no new connections
   let account = null; // { login, server, currency, symbol } once connected
   let clockShift = ctx.load('clockShift'); // seconds the broker's clock is ahead of UTC, null when never known
 
@@ -105,7 +110,7 @@ module.exports = (ctx) => {
       }, CONNECT_TIME);
     } catch (err) {
       worker.end(err.message);
-      throw err;
+      throw problem(err.message, false); // whatever was to be done after this surely did not happen
     }
     account = answer;
     learnClock(answer.clockShift);
@@ -119,13 +124,27 @@ module.exports = (ctx) => {
     ctx.setBalance(answer.balance);
   }
 
-  async function call(method, params) {
+  // inTime() fails when an order has become too late, which connecting again can cause.
+  async function call(method, params, inTime = () => {}) {
+    if (closed) throw problem('Trading was stopped', false);
     if (!worker || worker.ended) await connect();
+    inTime();
     return worker.request(method, params);
   }
 
-  const record = ({ symbol, side, lots, entry, stopLoss, takeProfit, ticket, time }) =>
-    ctx.openTrade({ symbol, side, quantity: lots, price: entry, stopLoss, takeProfit, ticket, time: utc(time) });
+  function record({ symbol, side, lots, entry, stopLoss, takeProfit, ticket, manual, time, ...position }) {
+    worth.set(symbol, position.worth);
+    return ctx.openTrade({ symbol, side, quantity: lots, price: entry, stopLoss, takeProfit, ticket, manual, time: utc(time) });
+  }
+
+  // Stop loss, take profit and size can also have been changed in MetaTrader itself.
+  function copy(trade, position) {
+    const { price, profit, lots, stopLoss, takeProfit } = position;
+    worth.set(trade.symbol, position.worth);
+    ctx.updatePrice(trade.id, price, profit);
+    if (lots !== trade.quantity) ctx.setQuantity(trade.id, lots);
+    if (stopLoss !== trade.stop_loss || takeProfit !== trade.take_profit) ctx.setLevels(trade.id, { stopLoss, takeProfit });
+  }
 
   // MetaTrader has the last word: copy which trades are open there and how the others ended.
   async function update() {
@@ -135,18 +154,18 @@ module.exports = (ctx) => {
 
     for (const position of open) {
       const trade = known.get(position.ticket);
-      if (trade) ctx.updatePrice(trade.id, position.price, position.profit);
+      if (trade) copy(trade, position);
       else record(position); // the bot opened it, but was interrupted before it could note that down
       known.delete(position.ticket);
       missing.delete(position.ticket);
     }
-    for (const { ticket, price, fee, profit, why, time } of ended) {
+    for (const { ticket, price, fee, profit, why, byItself, time } of ended) {
       const trade = known.get(ticket);
-      const closed = utc(time);
+      const end = utc(time);
       ctx.closeTrade(trade.id, {
         price, fee, profit,
-        why: reasons.get(ticket) || why,
-        time: closed && Math.max(closed, Date.parse(trade.opened_at)),
+        why: (!byItself && reasons.get(ticket)) || why,
+        time: end && Math.max(end, Date.parse(trade.opened_at)),
       });
       known.delete(ticket);
     }
@@ -180,19 +199,47 @@ module.exports = (ctx) => {
       };
     },
 
-    async open(side) {
-      const { lots, stopLoss, takeProfit } = settings;
-      const position = await call('open', { symbol: account.symbol, side, lots, stopLoss, takeProfit });
-      if (position) record(position); // otherwise the next update() finds it
+    async quote({ symbol, size, stopLoss, takeProfit, strict = false }) {
+      const answer = await call('quote', { symbol, lots: strict ? size : null });
+      const outcome = (percent) => (percent && answer.worth ? (size * answer.worth * answer.buy * percent) / 100 : null);
+      return { ...answer, lose: outcome(stopLoss), earn: outcome(takeProfit) };
     },
 
-    async close(trade, why) {
-      await call('close', { ticket: trade.ticket });
+    // Without its own values, a trade gets those of the settings.
+    async open({ side, symbol = account.symbol, size = settings.lots, stopLoss = settings.stopLoss, takeProfit = settings.takeProfit, manual = false }, inTime) {
+      const position = await call('open', { symbol, side, lots: size, stopLoss, takeProfit, manual }, inTime);
+      // MetaTrader can be a moment behind and show an older trade as the new one. null: the next update() finds it.
+      const isNew = position && !ctx.openTrades().some((t) => t.ticket === position.ticket);
+      return isNew ? record(position) : null;
+    },
+
+    async close(trade, why, inTime) {
       reasons.set(trade.ticket, why);
-      await update();
+      try {
+        await call('close', { ticket: trade.ticket }, inTime);
+      } catch (err) {
+        if (!err.unsure) reasons.delete(trade.ticket); // refused, so it will end for another reason
+        throw err;
+      }
+      try {
+        await update();
+      } catch (err) {
+        throw problem(err.message); // the order did go through, so this must not look as if it was refused
+      }
+    },
+
+    async setLevels(trade, { stopLoss, takeProfit }, inTime) {
+      const position = await call('levels', { ticket: trade.ticket, stopLoss, takeProfit }, inTime);
+      if (position) copy(trade, position);
+    },
+
+    estimate(trade, price) {
+      const move = trade.side === 'long' ? price - trade.entry_price : trade.entry_price - price;
+      return worth.get(trade.symbol) ? move * trade.quantity * worth.get(trade.symbol) : null;
     },
 
     disconnect() {
+      closed = true;
       if (worker) worker.end('The bot was stopped');
     },
   };

@@ -1,7 +1,7 @@
 """The MetaTrader 5 side of bot/mt5.js, which starts this file. It is not meant to be run by hand.
 
 Reads one JSON request per line and answers each with one line of JSON, until the input ends.
-It can only trade on a DEMO account: send() is the one place that places orders, and it refuses any other.
+It can only trade on a DEMO account: send() is the one place that gives orders, and it refuses any other.
 """
 import json
 import re
@@ -11,7 +11,8 @@ import traceback
 
 import MetaTrader5 as mt5
 
-MAGIC = 84826  # "TITAN" on a phone keypad. Marks the bot's trades, so the ones you open yourself are left alone.
+MAGIC = 84826  # "TITAN" on a phone keypad. Marks the bot's trades, so the ones you open in MetaTrader are left alone.
+MAGIC_BY_HAND = 84827  # the same for trades that a person opened through the bot, for example in Telegram
 SLIPPAGE = 20  # how many points the price may move while an order is on its way
 
 TIMEFRAMES = {
@@ -19,19 +20,20 @@ TIMEFRAMES = {
     "1h": mt5.TIMEFRAME_H1, "4h": mt5.TIMEFRAME_H4, "1d": mt5.TIMEFRAME_D1,
 }
 SECONDS = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400}
-SENT = (mt5.TRADE_RETCODE_DONE, mt5.TRADE_RETCODE_DONE_PARTIAL, mt5.TRADE_RETCODE_PLACED)
+SENT = (mt5.TRADE_RETCODE_DONE, mt5.TRADE_RETCODE_DONE_PARTIAL, mt5.TRADE_RETCODE_PLACED, mt5.TRADE_RETCODE_NO_CHANGES)
 UNSURE = (mt5.TRADE_RETCODE_TIMEOUT, mt5.TRADE_RETCODE_CONNECTION)
 REFUSED = {
     mt5.TRADE_RETCODE_CLIENT_DISABLES_AT: "Algo Trading is off in MetaTrader 5. Click the Algo Trading button in its toolbar.",
     mt5.TRADE_RETCODE_SERVER_DISABLES_AT: "The broker does not allow automatic trading on this account.",
     mt5.TRADE_RETCODE_MARKET_CLOSED: "The market for this symbol is closed right now.",
     mt5.TRADE_RETCODE_NO_MONEY: "The demo account does not have enough free money for this trade.",
-    mt5.TRADE_RETCODE_INVALID_STOPS: "The stop loss or take profit is too close to the price for this symbol. Use a larger percentage.",
+    mt5.TRADE_RETCODE_INVALID_STOPS: "The stop loss or take profit is too close to the price for this symbol. Choose one that is further away.",
 }
-ENDED_BY = {
+ENDED_BY_ITSELF = {
     mt5.DEAL_REASON_SL: "Stop loss", mt5.DEAL_REASON_TP: "Take profit", mt5.DEAL_REASON_SO: "Closed by the broker: not enough money",
-    mt5.DEAL_REASON_CLIENT: "Closed by hand", mt5.DEAL_REASON_MOBILE: "Closed by hand", mt5.DEAL_REASON_WEB: "Closed by hand",
 }
+ENDED_BY_HAND = (mt5.DEAL_REASON_CLIENT, mt5.DEAL_REASON_MOBILE, mt5.DEAL_REASON_WEB)
+KEEP = object()  # stands for a stop loss or take profit that should stay as it is
 
 login = None  # number of the account this run trades on
 clock_shift = None  # seconds the broker's clock is ahead of UTC, once known
@@ -120,6 +122,24 @@ def is_live(symbol):
     return symbol in last_news and time.monotonic() - last_news[symbol] < 300
 
 
+def prepare(symbol, lots=None):
+    """Opens a symbol and checks that it can be traded, also in this number of lots. Returns what MetaTrader knows about it."""
+    name = find_symbol(symbol)
+    if not mt5.symbol_select(name, True):  # shows it in Market Watch, which is needed to get its prices
+        raise failed(f"open {name}")
+    market = mt5.symbol_info(name)
+    if market is None:
+        raise failed(f"open {name}")
+    if market.trade_mode != mt5.SYMBOL_TRADE_MODE_FULL:
+        raise Problem(f"The broker does not allow normal trading in {name}. Choose another symbol.")
+    if lots is not None:
+        steps = lots / market.volume_step
+        if not market.volume_min <= lots <= market.volume_max or abs(steps - round(steps)) > 1e-6:
+            raise Problem(f"{name} is traded in lots of {market.volume_min:g} to {market.volume_max:g}, in steps of {market.volume_step:g}. "
+                          "Choose another number of lots.")
+    return market
+
+
 def connect(symbol, lots, path, account):
     """Connects to the MetaTrader 5 that is installed here, opening it if needed, and checks that trading can work."""
     global login
@@ -148,19 +168,7 @@ def connect(symbol, lots, path, account):
     if not info.trade_allowed or not info.trade_expert:
         raise Problem("This account may not place trades. Log in with its trading password, not the read-only (investor) password.")
 
-    name = find_symbol(symbol)
-    if not mt5.symbol_select(name, True):  # shows it in Market Watch, which is needed to get its prices
-        raise failed(f"open {name}")
-    market = mt5.symbol_info(name)
-    if market is None:
-        raise failed(f"open {name}")
-    if market.trade_mode != mt5.SYMBOL_TRADE_MODE_FULL:
-        raise Problem(f"The broker does not allow normal trading in {name}. Choose another symbol.")
-    steps = lots / market.volume_step
-    if not market.volume_min <= lots <= market.volume_max or abs(steps - round(steps)) > 1e-6:
-        raise Problem(f"{name} is traded in lots of {market.volume_min:g} to {market.volume_max:g}, in steps of {market.volume_step:g}. "
-                      "Change the lots on the Bot page.")
-
+    name = prepare(symbol, lots).name
     give_up = time.monotonic() + 3
     while clock_shift is None and time.monotonic() < give_up:
         watch(name)
@@ -186,6 +194,28 @@ def candles(symbol, timeframe, count):
     }
 
 
+def worth(symbol, price):
+    """What one lot earns when the price rises by 1, in the currency of the account. None when that is not known."""
+    profit = mt5.order_calc_profit(mt5.ORDER_TYPE_BUY, symbol, 1.0, price, price * 1.01)
+    return profit / (price * 0.01) if profit else None
+
+
+def quote(symbol, lots):
+    """What a person wants to know before opening a trade."""
+    demo_account()
+    name = prepare(symbol, lots).name
+    wait_for(lambda: (tick := mt5.symbol_info_tick(name)) and tick.bid > 0 and tick.ask > 0, 3)  # it may have been opened just now
+    market, now = price_of(name)
+    watch(name)
+    return {
+        "symbol": name,
+        "buy": now.ask,
+        "sell": now.bid,
+        "worth": worth(name, now.ask),
+        "lots": {"least": market.volume_min, "most": market.volume_max, "step": market.volume_step},
+    }
+
+
 def describe(position):
     return {
         "ticket": str(position.identifier),  # unlike position.ticket, this never changes
@@ -195,8 +225,10 @@ def describe(position):
         "entry": position.price_open,
         "price": position.price_current,
         "profit": position.profit + position.swap,
-        "stopLoss": position.sl,
-        "takeProfit": position.tp,
+        "stopLoss": position.sl or None,
+        "takeProfit": position.tp or None,
+        "manual": position.magic == MAGIC_BY_HAND,
+        "worth": worth(position.symbol, position.price_current),
         "time": position.time,
     }
 
@@ -217,7 +249,8 @@ def ending(ticket):
         "price": sum(d.price * d.volume for d in ends) / closed,
         "fee": -costs,
         "profit": sum(d.profit for d in deals) + costs,
-        "why": ENDED_BY.get(last.reason),
+        "why": ENDED_BY_ITSELF.get(last.reason) or ("Closed in MetaTrader" if last.reason in ENDED_BY_HAND else None),
+        "byItself": last.reason in ENDED_BY_ITSELF,
         "time": last.time,
     }
 
@@ -240,36 +273,41 @@ def sync(tickets):
     ended = [ending(t) for t in gone]
     return {
         "balance": account.balance,
-        "open": [describe(p) for p in now_open if p.magic == MAGIC],
+        "open": [describe(p) for p in now_open if p.magic in (MAGIC, MAGIC_BY_HAND)],
         "ended": [e for e in ended if e],
     }
 
 
-def send(symbol, buy, lots, **more):
-    """Places one market order. Nothing else here places orders, and this only does so on the demo account."""
+def send(request):
+    """Gives one order to the broker. Nothing else here does that, and this only does so on the demo account."""
     demo_account()
-    market, quote = price_of(symbol)
-    # Each symbol accepts only some ways of filling an order: bit 1 is "all or nothing", bit 2 "as much as possible".
-    filling = mt5.ORDER_FILLING_FOK if market.filling_mode & 1 else mt5.ORDER_FILLING_IOC if market.filling_mode & 2 else mt5.ORDER_FILLING_RETURN
-    result = mt5.order_send({
-        "action": mt5.TRADE_ACTION_DEAL,
-        "symbol": symbol,
-        "volume": float(lots),
-        "type": mt5.ORDER_TYPE_BUY if buy else mt5.ORDER_TYPE_SELL,
-        "price": float(quote.ask if buy else quote.bid),
-        "deviation": SLIPPAGE,
-        "magic": MAGIC,
-        "comment": "TITAN",
-        "type_time": mt5.ORDER_TIME_GTC,
-        "type_filling": filling,
-        **more,
-    })
+    result = mt5.order_send(request)
     if result is None:
         raise failed("send the order")
     if result.retcode in UNSURE:
         raise Problem(f"The broker did not confirm the order ({result.comment}). The bot will check whether it went through.", "unsure")
     if result.retcode not in SENT:
         raise Problem(REFUSED.get(result.retcode, f"The broker refused the order: {result.comment} ({result.retcode})"))
+
+
+def deal(symbol, buy, lots, magic, **more):
+    """Buys or sells at the price of this moment."""
+    market, now = price_of(symbol)
+    # Each symbol accepts only some ways of filling an order: bit 1 is "all or nothing", bit 2 "as much as possible".
+    filling = mt5.ORDER_FILLING_FOK if market.filling_mode & 1 else mt5.ORDER_FILLING_IOC if market.filling_mode & 2 else mt5.ORDER_FILLING_RETURN
+    send({
+        "action": mt5.TRADE_ACTION_DEAL,
+        "symbol": symbol,
+        "volume": float(lots),
+        "type": mt5.ORDER_TYPE_BUY if buy else mt5.ORDER_TYPE_SELL,
+        "price": float(now.ask if buy else now.bid),
+        "deviation": SLIPPAGE,
+        "magic": magic,
+        "comment": "TITAN",
+        "type_time": mt5.ORDER_TIME_GTC,
+        "type_filling": filling,
+        **more,
+    })
 
 
 def wait_for(look, seconds=5):
@@ -280,37 +318,71 @@ def wait_for(look, seconds=5):
     return found
 
 
-def open_trade(symbol, side, lots, stopLoss, takeProfit):
-    account = demo_account()
-    before = {p.identifier for p in positions()}
-    if account.margin_mode != mt5.ACCOUNT_MARGIN_MODE_RETAIL_HEDGING and any(p.symbol == symbol for p in positions()):
-        raise Problem(f"This type of account holds one trade per symbol, and there already is one in {symbol} that is not the bot's.")
-
-    market, quote = price_of(symbol)
-    price, up = (quote.ask, 1) if side == "long" else (quote.bid, -1)
-    tick = market.trade_tick_size or market.point  # prices only exist in steps of this size
-    levels = {}
-    for name, percent in (("sl", -up * stopLoss), ("tp", up * takeProfit)):
-        level = round(round(price * (1 + percent / 100) / tick) * tick, market.digits)
-        if percent and level > 0:
-            levels[name] = float(level)
-    send(symbol, side == "long", lots, **levels)
-
+def outcome(look):
+    """Waits until an order that was accepted shows its effect."""
     try:
-        new = wait_for(lambda: [p for p in positions() if p.magic == MAGIC and p.symbol == symbol and p.identifier not in before])
+        return wait_for(look)
     except Problem as problem:
-        raise Problem(str(problem), "unsure")  # the order did go through, so it must not be sent again
+        raise Problem(str(problem), "unsure")  # the order did go through, so this must not look as if it was refused
+
+
+def level(market, price):
+    """A stop loss or take profit as the broker accepts it: prices only exist in steps of a certain size."""
+    step = market.trade_tick_size or market.point
+    return max(0.0, float(round(round(price / step) * step, market.digits)))
+
+
+def open_trade(symbol, side, lots, stopLoss, takeProfit, manual):
+    account = demo_account()
+    if manual:  # what bot.js has checked before the strategy gives an order is still to be checked for a person's
+        symbol = prepare(symbol, lots).name
+        if not wait_for(lambda: watch(symbol) or is_live(symbol)):
+            raise Problem(f"No new prices of {symbol} are coming in right now, so nothing was done. The market may be closed.")
+    open_now = positions()
+    if account.margin_mode != mt5.ACCOUNT_MARGIN_MODE_RETAIL_HEDGING and any(p.symbol == symbol for p in open_now):
+        raise Problem(f"This type of account holds one trade per symbol, and there already is a trade in {symbol}.")
+
+    market, now = price_of(symbol)
+    price, up = (now.ask, 1) if side == "long" else (now.bid, -1)
+    levels = {"sl": level(market, price * (1 - up * stopLoss / 100)) if stopLoss else 0.0,  # 0 means none
+              "tp": level(market, price * (1 + up * takeProfit / 100)) if takeProfit else 0.0}
+    before = {p.identifier for p in open_now}
+    magic = MAGIC_BY_HAND if manual else MAGIC
+    deal(symbol, side == "long", lots, magic, **levels)
+    new = outcome(lambda: [p for p in positions() if p.magic == magic and p.symbol == symbol and p.identifier not in before])
     return describe(new[0]) if new else None
 
 
+def find_position(ticket):
+    return next((p for p in positions() if str(p.identifier) == ticket), None)
+
+
 def close_trade(ticket):
-    for p in positions():
-        if str(p.identifier) == ticket:
-            send(p.symbol, p.type == mt5.POSITION_TYPE_SELL, p.volume, position=p.ticket)
-            wait_for(lambda: ending(ticket))
+    p = find_position(ticket)
+    if p:
+        deal(p.symbol, p.type == mt5.POSITION_TYPE_SELL, p.volume, p.magic, position=p.ticket)
+        outcome(lambda: ending(ticket) or ((left := find_position(ticket)) and left.volume < p.volume))  # or closed only in part
 
 
-METHODS = {"connect": connect, "candles": candles, "sync": sync, "open": open_trade, "close": close_trade}
+def set_levels(ticket, stopLoss=KEEP, takeProfit=KEEP):
+    """Changes the stop loss and take profit of a trade. They are prices, None removes one. Returns the trade as it is now."""
+    p = find_position(ticket)
+    if p is None:
+        raise Problem("This trade has already ended.")
+    market = mt5.symbol_info(p.symbol)
+    if market is None:
+        raise failed(f"read the price of {p.symbol}")
+    # Both are always sent, because MetaTrader removes one that is missing.
+    sl = p.sl if stopLoss is KEEP else level(market, stopLoss or 0)
+    tp = p.tp if takeProfit is KEEP else level(market, takeProfit or 0)
+    send({"action": mt5.TRADE_ACTION_SLTP, "symbol": p.symbol, "position": p.ticket, "sl": sl, "tp": tp})
+    same = lambda a, b: abs(a - b) < market.point / 2
+    changed = outcome(lambda: (now := find_position(ticket)) and same(now.sl, sl) and same(now.tp, tp) and now)
+    return describe(changed) if changed else None
+
+
+METHODS = {"connect": connect, "candles": candles, "sync": sync, "quote": quote,
+           "open": open_trade, "close": close_trade, "levels": set_levels}
 
 
 def main():
