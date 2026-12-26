@@ -1,21 +1,21 @@
-<%- include('partials/top', { title: 'Activity', active: '/admin/logs' }) %>
+<%- include('partials/top', { title: say('Activity'), active: '/admin/logs' }) %>
 <div class="page-head">
   <div>
-    <h1>Activity</h1>
-    <p class="muted">The latest 200 events. The download has all of them.</p>
+    <h1><%= say('Activity') %></h1>
+    <p class="muted"><%= say('The latest 200 events. The download has all of them.') %></p>
   </div>
-  <div class="actions"><a class="button" href="/admin/logs/download">Download CSV</a></div>
+  <div class="actions"><a class="button" href="/admin/logs/download"><%= say('Download CSV') %></a></div>
 </div>
 <section class="card">
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Time</th><th>Type</th><th>What happened</th></tr></thead>
+      <thead><tr><th><%= say('Time') %></th><th><%= say('Type') %></th><th><%= say('What happened') %></th></tr></thead>
       <tbody>
       <% logs.forEach((l) => { %>
         <tr>
           <td><time datetime="<%= l.time %>"><%= l.time %></time></td>
-          <td><%= l.type %></td>
-          <td class="wrap"><%= l.description %></td>
+          <td><%= translate(l.type) %></td>
+          <td class="wrap"><%= translate(l.description) %></td>
         </tr>
       <% }) %>
       </tbody>

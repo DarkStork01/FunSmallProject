@@ -1,21 +1,21 @@
-<%- include('partials/top', { title: 'Your account', active: '/account' }) %>
+<%- include('partials/top', { title: say('Your account'), active: '/account' }) %>
 <div class="page-head">
   <div>
-    <h1>Your account</h1>
-    <p class="muted"><%= user.username %> · <%= user.email %> · <%= user.role === 'admin' ? 'Admin' : 'User' %></p>
+    <h1><%= say('Your account') %></h1>
+    <p class="muted"><%= user.username %> · <%= user.email %> · <%= user.role === 'admin' ? say('Admin') : say('User') %></p>
   </div>
 </div>
 <section class="card narrow">
-  <h2>Change password</h2>
+  <h2><%= say('Change password') %></h2>
   <%- include('partials/notice') %>
-  <% if (passwordsViewable) { %><p class="muted">Administrators can see the password you set here. Use one you don't use anywhere else.</p><% } %>
+  <% if (passwordsViewable) { %><p class="muted"><%= say("Administrators can see the password you set here. Use one you don't use anywhere else.") %></p><% } %>
   <form method="post" action="/account/password">
-    <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
-    <label>New password <small>at least 8 characters</small>
+    <label><%= say('Current password') %> <input type="password" name="current" autocomplete="current-password" required></label>
+    <label><%= say('New password') %> <small><%= say('at least 8 characters') %></small>
       <input type="password" name="password" minlength="8" autocomplete="new-password" required>
     </label>
-    <label>Repeat new password <input type="password" name="confirm" minlength="8" autocomplete="new-password" required></label>
-    <button class="primary">Change password</button>
+    <label><%= say('Repeat new password') %> <input type="password" name="confirm" minlength="8" autocomplete="new-password" required></label>
+    <button class="primary"><%= say('Change password') %></button>
   </form>
 </section>
 <%- include('partials/bottom') %>

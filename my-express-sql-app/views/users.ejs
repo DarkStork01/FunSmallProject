@@ -1,32 +1,32 @@
-<%- include('partials/top', { title: 'Users', active: '/admin/users' }) %>
+<%- include('partials/top', { title: say('Users'), active: '/admin/users' }) %>
 <div class="page-head">
-  <h1>Users</h1>
+  <h1><%= say('Users') %></h1>
   <div class="actions">
-    <a class="button" href="/admin/users/download">Download CSV</a>
-    <a class="button primary" href="/admin/users/new">Add user</a>
+    <a class="button" href="/admin/users/download"><%= say('Download CSV') %></a>
+    <a class="button primary" href="/admin/users/new"><%= say('Add user') %></a>
   </div>
 </div>
 <section class="card">
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Password</th><th>Created</th><th></th></tr></thead>
+      <thead><tr><th><%= say('Username') %></th><th><%= say('Email') %></th><th><%= say('Role') %></th><th><%= say('Password') %></th><th><%= say('Created') %></th><th></th></tr></thead>
       <tbody>
       <% users.forEach((u) => { %>
         <tr>
-          <td><%= u.username %><%= u.id === user.id ? ' (you)' : '' %></td>
+          <td><%= u.username %><%= u.id === user.id ? ` ${say('(you)')}` : '' %></td>
           <td><%= u.email %></td>
-          <td><%= u.role === 'admin' ? 'Admin' : 'User' %></td>
+          <td><%= u.role === 'admin' ? say('Admin') : say('User') %></td>
           <td>
             <% if (u.viewable && passwordsViewable) { %>
-              <span class="password" aria-live="polite"></span><button type="button" class="link" data-password="/admin/users/<%= u.id %>/password" aria-label="Show or hide the password of <%= u.username %>">Show</button>
-            <% } else { %><span class="muted">Not available</span><% } %>
+              <span class="password" aria-live="polite"></span><button type="button" class="link" data-password="/admin/users/<%= u.id %>/password" aria-label="<%= say('Show or hide the password of {name}', { name: u.username }) %>"><%= say('Show') %></button>
+            <% } else { %><span class="muted"><%= say('Not available') %></span><% } %>
           </td>
           <td><time datetime="<%= u.created_at %>"><%= u.created_at %></time></td>
           <td class="row-actions">
-            <a href="/admin/users/<%= u.id %>" aria-label="Edit <%= u.username %>">Edit</a>
+            <a href="/admin/users/<%= u.id %>" aria-label="<%= say('Edit {name}', { name: u.username }) %>"><%= say('Edit') %></a>
             <% if (u.id !== user.id) { %>
-              <form method="post" action="/admin/users/<%= u.id %>/delete" data-confirm="Delete <%= u.username %>? This cannot be undone.">
-                <button class="link danger" aria-label="Delete <%= u.username %>">Delete</button>
+              <form method="post" action="/admin/users/<%= u.id %>/delete" data-confirm="<%= say('Delete {name}? This cannot be undone.', { name: u.username }) %>">
+                <button class="link danger" aria-label="<%= say('Delete {name}', { name: u.username }) %>"><%= say('Delete') %></button>
               </form>
             <% } %>
           </td>
@@ -36,7 +36,7 @@
     </table>
   </div>
   <% if (users.some((u) => !u.viewable)) { %>
-    <p class="muted hint">“Not available” passwords were set before viewing was added. Edit the user and set a new password to see it here.</p>
+    <p class="muted hint"><%= say('“Not available” passwords were set before viewing was added. Edit the user and set a new password to see it here.') %></p>
   <% } %>
 </section>
 <script src="/js/users.js"></script>

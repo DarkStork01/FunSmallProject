@@ -1,20 +1,20 @@
-<%- include('partials/plain-top', { title: 'Log in' }) %>
-    <h1>Log in</h1>
+<%- include('partials/plain-top', { title: say('Log in') }) %>
+    <h1><%= say('Log in') %></h1>
     <%- include('partials/notice') %>
     <form method="post" action="/login">
-      <label>Username or email
+      <label><%= say('Username or email') %>
         <input name="login" value="<%= login %>" autocomplete="username" required autofocus>
       </label>
-      <label>Password
+      <label><%= say('Password') %>
         <input type="password" name="password" autocomplete="current-password" required>
       </label>
       <% if (captchaKey) { %>
         <div class="g-recaptcha" data-sitekey="<%= captchaKey %>"></div>
-        <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+        <script src="https://www.google.com/recaptcha/api.js?hl=<%= lang %>" async defer></script>
       <% } %>
-      <button class="primary">Log in</button>
+      <button class="primary"><%= say('Log in') %></button>
     </form>
-    <p class="muted">Need an account? Ask your administrator.</p>
+    <p class="muted"><%= say('Need an account? Ask your administrator.') %></p>
   </main>
 </body>
 </html>

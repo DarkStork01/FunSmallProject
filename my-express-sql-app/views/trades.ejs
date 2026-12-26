@@ -1,52 +1,52 @@
-<%- include('partials/top', { title: 'Trades', active: '/trades' }) %>
+<%- include('partials/top', { title: say('Trades'), active: '/trades' }) %>
 <% const query = new URLSearchParams(Object.entries(filter).filter(([, v]) => v)); %>
 <% const pageLink = (n) => { const q = new URLSearchParams(query); q.set('page', n); return '/trades?' + q; }; %>
 <div class="page-head">
   <div>
-    <h1>Trades</h1>
-    <p class="muted"><%= total %> <%= total === 1 ? 'trade' : 'trades' %></p>
+    <h1><%= say('Trades') %></h1>
+    <p class="muted"><%= say('{n} {n|trade|trades}', { n: total }) %></p>
   </div>
-  <div class="actions"><a class="button" href="/trades/download?<%= query %>">Download CSV</a></div>
+  <div class="actions"><a class="button" href="/trades/download?<%= query %>"><%= say('Download CSV') %></a></div>
 </div>
 <form class="filters" method="get" action="/trades" data-autosubmit>
-  <label>Type
+  <label><%= say('Type') %>
     <select name="mode">
-      <option value="">All</option>
+      <option value=""><%= say('All') %></option>
       <% Object.entries(format.modes).forEach(([mode, name]) => { %>
-        <option value="<%= mode %>" <%= filter.mode === mode ? 'selected' : '' %>><%= name %></option>
+        <option value="<%= mode %>" <%= filter.mode === mode ? 'selected' : '' %>><%= say(name) %></option>
       <% }) %>
     </select>
   </label>
-  <label>Status
+  <label><%= say('Status') %>
     <select name="status">
-      <option value="">Open and closed</option>
-      <option value="open" <%= filter.status === 'open' ? 'selected' : '' %>>Open</option>
-      <option value="closed" <%= filter.status === 'closed' ? 'selected' : '' %>>Closed</option>
+      <option value=""><%= say('Open and closed') %></option>
+      <option value="open" <%= filter.status === 'open' ? 'selected' : '' %>><%= say('Open') %></option>
+      <option value="closed" <%= filter.status === 'closed' ? 'selected' : '' %>><%= say('Closed') %></option>
     </select>
   </label>
-  <noscript><button>Filter</button></noscript>
+  <noscript><button><%= say('Filter') %></button></noscript>
 </form>
 <section class="card">
   <% if (rows.length === 0) { %>
-    <p class="empty">No trades here yet. They appear when the bot opens its first trade.</p>
+    <p class="empty"><%= say('No trades here yet. They appear when the bot opens its first trade.') %></p>
   <% } else { %>
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
-          <th>Symbol</th><th>Side</th><th>Type</th><th>Opened by</th><th>Status</th>
-          <th class="num">Quantity</th><th class="num">Entry</th><th class="num">Exit</th>
-          <th class="num">Fee</th><th class="num">Profit</th><th>Opened</th><th>Closed</th><th>Why it closed</th>
+          <th><%= say('Symbol') %></th><th><%= say('Side') %></th><th><%= say('Type') %></th><th><%= say('Opened by') %></th><th><%= say('Status') %></th>
+          <th class="num"><%= say('Quantity') %></th><th class="num"><%= say('Entry') %></th><th class="num"><%= say('Exit') %></th>
+          <th class="num"><%= say('Fee') %></th><th class="num"><%= say('Profit') %></th><th><%= say('Opened') %></th><th><%= say('Closed') %></th><th><%= say('Why it closed') %></th>
         </tr>
       </thead>
       <tbody>
       <% rows.forEach((t) => { %>
         <tr>
           <td><%= t.symbol %></td>
-          <td><%= t.side === 'long' ? 'Long' : 'Short' %></td>
-          <td><%= format.modes[t.mode] %></td>
-          <td><%= t.manual ? 'Hand' : 'Bot' %></td>
-          <td><%= t.status === 'open' ? 'Open' : 'Closed' %></td>
+          <td><%= t.side === 'long' ? say('Long') : say('Short') %></td>
+          <td><%= say(format.modes[t.mode]) %></td>
+          <td><%= t.manual ? say('Hand') : say('Bot') %></td>
+          <td><%= t.status === 'open' ? say('Open') : say('Closed') %></td>
           <td class="num"><%= format.price(t.quantity) %></td>
           <td class="num"><%= format.price(t.entry_price) %></td>
           <td class="num"><%= t.exit_price === null ? '–' : format.price(t.exit_price) %></td>
@@ -54,7 +54,7 @@
           <td class="num <%= format.tone(t.pnl) %>"><%= format.signed(t.pnl) %></td>
           <td><time datetime="<%= t.opened_at %>"><%= t.opened_at %></time></td>
           <td><% if (t.closed_at) { %><time datetime="<%= t.closed_at %>"><%= t.closed_at %></time><% } else { %>–<% } %></td>
-          <td><%= t.closed_by || '–' %></td>
+          <td><%= translate(t.closed_by) || '–' %></td>
         </tr>
       <% }) %>
       </tbody>
@@ -63,9 +63,9 @@
   <% } %>
   <% if (pages > 1) { %>
     <div class="pager">
-      <% if (page > 1) { %><a class="button" href="<%= pageLink(page - 1) %>">Newer</a><% } %>
-      <span class="muted">Page <%= page %> of <%= pages %></span>
-      <% if (page < pages) { %><a class="button" href="<%= pageLink(page + 1) %>">Older</a><% } %>
+      <% if (page > 1) { %><a class="button" href="<%= pageLink(page - 1) %>"><%= say('Newer') %></a><% } %>
+      <span class="muted"><%= say('Page {page} of {pages}', { page, pages }) %></span>
+      <% if (page < pages) { %><a class="button" href="<%= pageLink(page + 1) %>"><%= say('Older') %></a><% } %>
     </div>
   <% } %>
 </section>

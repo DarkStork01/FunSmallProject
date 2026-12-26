@@ -1,7 +1,7 @@
 // Fills the dashboard from /api/overview and refreshes it every 5 seconds.
 (() => {
   const REFRESH_MS = 5000;
-  const STATES = { stopped: 'Stopped', running: 'Running', stopping: 'Stopping', error: 'Stopped by an error' };
+  const STATES = { stopped: 'Stopped', stopping: 'Stopping', error: 'Stopped by an error' };
   const $ = (id) => document.getElementById(id);
 
   const money = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -10,7 +10,6 @@
   const signed = (n) => (isZero(n) ? '' : n > 0 ? '+' : '\u2212') + money(Math.abs(n));
   const tone = (n) => (isZero(n) ? '' : n > 0 ? 'up' : 'down');
   const when = (iso) => timeFormat.format(new Date(iso));
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   function make(tag, text, className) {
     const el = document.createElement(tag);
@@ -26,9 +25,9 @@
 
   // columns: [heading, value(trade), isNumber, className(trade)]
   function table(target, rows, columns, emptyText) {
-    if (rows.length === 0) return target.replaceChildren(make('p', emptyText, 'empty'));
+    if (rows.length === 0) return target.replaceChildren(make('p', say(emptyText), 'empty'));
     const head = make('tr');
-    for (const [heading, , isNumber] of columns) head.append(make('th', heading, isNumber ? 'num' : ''));
+    for (const [heading, , isNumber] of columns) head.append(make('th', say(heading), isNumber ? 'num' : ''));
     const body = make('tbody');
     for (const row of rows) {
       const tr = make('tr');
@@ -45,28 +44,28 @@
   }
 
   const symbol = ['Symbol', (t) => t.symbol];
-  const side = ['Side', (t) => (t.side === 'long' ? 'Long' : 'Short')];
+  const side = ['Side', (t) => (t.side === 'long' ? say('Long') : say('Short'))];
   const profit = ['Profit', (t) => signed(t.pnl), true, (t) => tone(t.pnl)];
 
   function render(data) {
     const { settings, currency, bot, balance, stats, open } = data;
 
-    $('context').textContent = `${data.modeName} trading · ${settings.symbol} · ${settings.timeframe}`;
-    $('bot-status').textContent = STATES[bot.state] + (bot.state === 'running' ? ` since ${when(bot.startedAt)}` : '');
+    $('context').textContent = `${say('{mode} trading', { mode: data.modeName })} · ${settings.symbol} · ${settings.timeframe}`;
+    $('bot-status').textContent = bot.state === 'running' ? say('Running since {time}', { time: when(bot.startedAt) }) : say(STATES[bot.state]);
     $('bot-status').className = `status ${bot.state}`;
     $('bot-note').textContent = bot.note || '';
     $('problem').hidden = !bot.error;
     $('problem').textContent = bot.error || '';
 
     $('balance').textContent = balance === null ? '–' : money(balance);
-    $('balance-note').textContent = balance === null ? 'Not reported yet' : currency;
+    $('balance-note').textContent = balance === null ? say('Not reported yet') : currency;
     profitInto($('total'), stats.total);
-    $('total-note').textContent = `${currency}, ${plural(stats.closed, 'closed trade')}`;
+    $('total-note').textContent = `${currency}, ${say('{n} {n|closed trade|closed trades}', { n: stats.closed })}`;
     profitInto($('today'), stats.today);
     $('win-rate').textContent = stats.closed ? `${Math.round((stats.wins / stats.closed) * 100)}%` : '–';
-    $('win-note').textContent = stats.closed ? `${stats.wins} of ${stats.closed} won` : 'No closed trades yet';
+    $('win-note').textContent = stats.closed ? say('{wins} of {closed} won', stats) : say('No closed trades yet');
     profitInto($('open-profit'), open.reduce((sum, t) => sum + t.pnl, 0));
-    $('open-note').textContent = plural(open.length, 'open trade');
+    $('open-note').textContent = say('{n} {n|open trade|open trades}', { n: open.length });
 
     table($('open-trades'), open, [
       symbol, side,
@@ -90,7 +89,7 @@
             li.append(make('time', when(l.time)), ' ', make('span', l.message));
             return li;
           })
-        : [make('li', 'Nothing logged yet.', 'empty')])
+        : [make('li', say('Nothing logged yet.'), 'empty')])
     );
 
     $('overview').hidden = false;
@@ -128,7 +127,7 @@
       const width = box.clientWidth;
       if (!width) return;
       if (points.length < 2) {
-        box.replaceChildren(make('p', 'The chart appears after two closed trades.', 'empty'));
+        box.replaceChildren(make('p', say('The chart appears after two closed trades.'), 'empty'));
         return;
       }
 
@@ -150,7 +149,7 @@
 
       const svg = svgEl('svg', {
         width, height: HEIGHT, role: 'img', tabindex: 0,
-        'aria-label': `Total profit over time, now ${signed(totals[totals.length - 1])} ${currency}. Use the arrow keys to read values.`,
+        'aria-label': say('Total profit over time, now {total}. Use the arrow keys to read values.', { total: `${signed(totals[totals.length - 1])} ${currency}` }),
       });
 
       const digits = Math.max(0, -Math.floor(Math.log10(grid[1] - grid[0])));
@@ -162,7 +161,7 @@
       }
 
       const sameDay = new Date(first).toDateString() === new Date(times[times.length - 1]).toDateString();
-      const axisFormat = new Intl.DateTimeFormat('en-GB', sameDay ? { timeStyle: 'short' } : { month: 'short', day: 'numeric' });
+      const axisFormat = new Intl.DateTimeFormat(dateLocale, sameDay ? { timeStyle: 'short' } : { month: 'short', day: 'numeric' });
       for (const [t, anchor] of [[first, 'start'], [first + span, 'end']]) {
         const label = svgEl('text', { x: x(t), y: HEIGHT - 6, 'text-anchor': anchor });
         label.textContent = axisFormat.format(t);
@@ -255,7 +254,7 @@
     } catch (err) {
       console.error(err);
       $('problem').hidden = false;
-      $('problem').textContent = 'Cannot reach the server, so these numbers may be out of date. Trying again.';
+      $('problem').textContent = say('Cannot reach the server, so these numbers may be out of date. Trying again.');
     }
     setTimeout(refresh, REFRESH_MS);
   }

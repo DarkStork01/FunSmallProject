@@ -1,0 +1,5 @@
+<form class="switch language" method="post" action="/language" aria-label="<%= say('Language') %>">
+  <input type="hidden" name="back" value="<%= back %>">
+  <button name="lang" value="en" lang="en" title="English" aria-pressed="<%= lang === 'en' %>">Eng</button>
+  <button name="lang" value="ru" lang="ru" title="Русский" aria-pressed="<%= lang === 'ru' %>">Рус</button>
+</form>

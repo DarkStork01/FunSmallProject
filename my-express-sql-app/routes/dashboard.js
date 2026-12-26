@@ -24,12 +24,15 @@ function botChart() {
 
 router.get('/dashboard', (req, res) => res.render('dashboard'));
 router.get('/api/overview', (req, res) => {
+  const { say, translate } = res.locals;
   const now = overview();
   res.json({
     ...now,
+    modeName: say(now.modeName),
+    bot: { ...now.bot, note: translate(now.bot.note), error: translate(now.bot.error) },
     curve: db.trades.profitCurve(now.book),
     recent: db.trades.recentClosed(now.book, 8),
-    logs: db.botLogs.latest(8),
+    logs: db.botLogs.latest(8).map((log) => ({ ...log, message: translate(log.message) })),
   });
 });
 router.get('/api/chart', (req, res) => res.json(botChart()));

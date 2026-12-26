@@ -4,7 +4,7 @@ for (const button of document.querySelectorAll('button[data-password]')) {
   button.addEventListener('click', async () => {
     if (output.textContent) {
       output.textContent = '';
-      button.textContent = 'Show';
+      button.textContent = say('Show');
       return;
     }
     button.disabled = true;
@@ -13,14 +13,14 @@ for (const button of document.querySelectorAll('button[data-password]')) {
       if (!response.ok || response.redirected) throw new Error(`Server answered ${response.status}`);
       const { password } = await response.json();
       if (password === null) {
-        button.replaceWith('Not available');
+        button.replaceWith(say('Not available'));
         return;
       }
       output.textContent = password;
-      button.textContent = 'Hide';
+      button.textContent = say('Hide');
     } catch (err) {
       console.error(err);
-      alert('Could not load the password. Reload the page and try again.');
+      alert(say('Could not load the password. Reload the page and try again.'));
     } finally {
       button.disabled = false;
     }

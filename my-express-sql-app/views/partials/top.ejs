@@ -1,17 +1,17 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<%= lang %>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> · TITAN</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/app.css">
-  <script src="/js/theme.js"></script>
+  <%- include('scripts') %>
   <script src="/js/app.js" defer></script>
 </head>
 <body>
 <% const link = (href, label) => { %>
-  <a href="<%= href %>" <%- active === href ? 'aria-current="page"' : '' %>><%= label %></a>
+  <a href="<%= href %>" <%- active === href ? 'aria-current="page"' : '' %>><%= say(label) %></a>
 <% } %>
 <div class="layout">
   <header class="sidebar">
@@ -28,8 +28,9 @@
     </nav>
     <div class="me">
       <a href="/account" <%- active === '/account' ? 'aria-current="page"' : '' %>><%= user.username %></a>
+      <%- include('language') %>
       <button type="button" class="link" id="theme" hidden></button>
-      <form method="post" action="/logout"><button class="link">Log out</button></form>
+      <form method="post" action="/logout"><button class="link"><%= say('Log out') %></button></form>
     </div>
   </header>
   <main>

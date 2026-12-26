@@ -1,63 +1,63 @@
-<%- include('partials/top', { title: 'Dashboard', active: '/dashboard' }) %>
+<%- include('partials/top', { title: say('Dashboard'), active: '/dashboard' }) %>
 <div class="page-head">
   <div>
-    <h1>Dashboard</h1>
-    <p class="muted" id="context">Loading…</p>
+    <h1><%= say('Dashboard') %></h1>
+    <p class="muted" id="context"><%= say('Loading…') %></p>
   </div>
   <div class="actions">
     <div><span class="status" id="bot-status"></span><small class="note" id="bot-note"></small></div>
-    <% if (user.role === 'admin') { %><a class="button" href="/bot">Manage bot</a><% } %>
+    <% if (user.role === 'admin') { %><a class="button" href="/bot"><%= say('Manage bot') %></a><% } %>
   </div>
 </div>
 <p class="notice bad" id="problem" role="alert" hidden></p>
 
 <div id="overview" hidden>
-  <section class="tiles" aria-label="Summary">
-    <div class="tile"><span>Balance</span><strong id="balance"></strong><small id="balance-note"></small></div>
-    <div class="tile"><span>Total profit</span><strong id="total"></strong><small id="total-note"></small></div>
-    <div class="tile"><span>Profit today</span><strong id="today"></strong><small>Closed trades</small></div>
-    <div class="tile"><span>Win rate</span><strong id="win-rate"></strong><small id="win-note"></small></div>
-    <div class="tile"><span>Open profit</span><strong id="open-profit"></strong><small id="open-note"></small></div>
+  <section class="tiles" aria-label="<%= say('Summary') %>">
+    <div class="tile"><span><%= say('Balance') %></span><strong id="balance"></strong><small id="balance-note"></small></div>
+    <div class="tile"><span><%= say('Total profit') %></span><strong id="total"></strong><small id="total-note"></small></div>
+    <div class="tile"><span><%= say('Profit today') %></span><strong id="today"></strong><small><%= say('Closed trades') %></small></div>
+    <div class="tile"><span><%= say('Win rate') %></span><strong id="win-rate"></strong><small id="win-note"></small></div>
+    <div class="tile"><span><%= say('Open profit') %></span><strong id="open-profit"></strong><small id="open-note"></small></div>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>Price chart</h2>
-      <div class="switch" role="group" aria-label="Choose a chart">
+      <h2><%= say('Price chart') %></h2>
+      <div class="switch" role="group" aria-label="<%= say('Choose a chart') %>">
         <button type="button" data-chart="market" aria-pressed="true">TradingView</button>
-        <button type="button" data-chart="bot" aria-pressed="false">Bot trades</button>
+        <button type="button" data-chart="bot" aria-pressed="false"><%= say('Bot trades') %></button>
       </div>
     </div>
     <div id="market-view">
       <div class="price-chart" id="market-chart"></div>
-      <p class="credit">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener nofollow">TradingView</a></p>
+      <p class="credit"><%= say('Charts by') %> <a href="https://www.tradingview.com/" target="_blank" rel="noopener nofollow">TradingView</a></p>
     </div>
     <div id="bot-view" hidden>
-      <p class="empty" id="bot-empty">Start the bot to see its candles and trades here.</p>
+      <p class="empty" id="bot-empty"><%= say('Start the bot to see its candles and trades here.') %></p>
       <p class="legend" id="bot-legend" hidden></p>
-      <div class="price-chart" id="bot-chart" role="img" aria-label="The bot's candles, averages and trades. The trades are also in the tables below." hidden></div>
+      <div class="price-chart" id="bot-chart" role="img" aria-label="<%= say(`The bot's candles, averages and trades. The trades are also in the tables below.`) %>" hidden></div>
       <p class="credit">TradingView Lightweight Charts™, © 2025 TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noopener nofollow">www.tradingview.com</a></p>
     </div>
   </section>
 
   <section class="card">
-    <h2>Total profit over time</h2>
+    <h2><%= say('Total profit over time') %></h2>
     <div class="chart" id="chart"></div>
   </section>
 
   <section class="card">
-    <h2>Open trades</h2>
+    <h2><%= say('Open trades') %></h2>
     <div class="table-wrap" id="open-trades"></div>
   </section>
 
   <div class="columns">
     <section class="card">
-      <h2>Recently closed</h2>
+      <h2><%= say('Recently closed') %></h2>
       <div class="table-wrap" id="recent-trades"></div>
-      <p><a href="/trades">All trades</a></p>
+      <p><a href="/trades"><%= say('All trades') %></a></p>
     </section>
     <section class="card">
-      <h2>Bot log</h2>
+      <h2><%= say('Bot log') %></h2>
       <ul class="log" id="bot-log"></ul>
     </section>
   </div>

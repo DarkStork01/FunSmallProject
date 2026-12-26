@@ -18,8 +18,8 @@
         if (changed && !edited) return location.pathname === '/bot' ? location.reload() : location.replace('/bot');
         if (!changed) note.textContent = now.note || '';
         else if (!note.querySelector('a')) {
-          const link = Object.assign(document.createElement('a'), { href: '/bot', textContent: 'Show it' });
-          note.replaceChildren('Something has changed. ', link, '. Settings that you did not save are lost then.');
+          const link = Object.assign(document.createElement('a'), { href: '/bot', textContent: say('Show it') });
+          note.replaceChildren(say('Something has changed.'), ' ', link, '. ', say('Settings that you did not save are lost then.'));
         }
       }
     } catch {} // the server is away for a moment

@@ -1,7 +1,7 @@
-<%- include('partials/plain-top', { title }) %>
-    <h1><%= title %></h1>
-    <p><%= text %></p>
-    <p><a href="/dashboard">Go to the dashboard</a></p>
+<%- include('partials/plain-top', { title: translate(title) }) %>
+    <h1><%= translate(title) %></h1>
+    <p><%= translate(text) %></p>
+    <p><a href="/dashboard"><%= say('Go to the dashboard') %></a></p>
   </main>
 </body>
 </html>

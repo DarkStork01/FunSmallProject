@@ -1,21 +1,21 @@
-<%- include('partials/plain-top', { title: 'Create admin account' }) %>
-    <h1>Create the admin account</h1>
-    <p class="muted">This page appears once. After this, new users are added by the admin.</p>
+<%- include('partials/plain-top', { title: say('Create admin account') }) %>
+    <h1><%= say('Create the admin account') %></h1>
+    <p class="muted"><%= say('This page appears once. After this, new users are added by the admin.') %></p>
     <%- include('partials/notice') %>
     <form method="post" action="/setup">
-      <label>Username
+      <label><%= say('Username') %>
         <input name="username" value="<%= values.username || '' %>" autocomplete="username" required autofocus>
       </label>
-      <label>Email
+      <label><%= say('Email') %>
         <input type="email" name="email" value="<%= values.email || '' %>" autocomplete="email" required>
       </label>
-      <label>Password <small>at least 8 characters</small>
+      <label><%= say('Password') %> <small><%= say('at least 8 characters') %></small>
         <input type="password" name="password" minlength="8" autocomplete="new-password" required>
       </label>
-      <label>Repeat password
+      <label><%= say('Repeat password') %>
         <input type="password" name="confirm" minlength="8" autocomplete="new-password" required>
       </label>
-      <button class="primary">Create admin account</button>
+      <button class="primary"><%= say('Create admin account') %></button>
     </form>
   </main>
 </body>

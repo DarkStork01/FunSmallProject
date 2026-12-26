@@ -48,11 +48,11 @@ const priceCharts = (() => {
         if (hash === shown) return; // keep what the reader has drawn or zoomed
         shown = hash;
         const frame = document.createElement('iframe'); // a new one each time: it ignores changes to its address
-        frame.title = `TradingView chart of ${options.symbol}`;
+        frame.title = say('TradingView chart of {symbol}', { symbol: options.symbol });
         frame.referrerPolicy = 'no-referrer';
         frame.allowFullscreen = true;
         frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms');
-        frame.src = `https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#${hash}`;
+        frame.src = `https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=${document.documentElement.lang}#${hash}`;
         $('market-chart').replaceChildren(frame);
       },
     };
@@ -77,8 +77,8 @@ const priceCharts = (() => {
     // The library works in UTC. The labels show the visitor's own time. Only daily candles stand for a date, which is the
     // same everywhere: they begin around midnight UTC, so the UTC date half a day later is the right one.
     const label = (options) => {
-      const local = new Intl.DateTimeFormat('en-GB', options);
-      const utc = new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' });
+      const local = new Intl.DateTimeFormat(dateLocale, options);
+      const utc = new Intl.DateTimeFormat(dateLocale, { ...options, timeZone: 'UTC' });
       return (time) => (data?.timeframe === '1d' ? utc.format((time + 43_200) * 1000) : local.format(time * 1000));
     };
     const date = label({ dateStyle: 'medium' });
@@ -147,8 +147,8 @@ const priceCharts = (() => {
       };
       legend.replaceChildren(
         item(data.symbol, full(candle.time)),
-        item('Open', number(candle.open)), item('High', number(candle.high)),
-        item('Low', number(candle.low)), item('Close', number(candle.close)),
+        item(say('Open'), number(candle.open)), item(say('High'), number(candle.high)),
+        item(say('Low'), number(candle.low)), item(say('Close'), number(candle.close)),
         ...data.lines.map((line, n) => item(line.name, average(line), LINES[n]))
       );
     }
@@ -167,7 +167,7 @@ const priceCharts = (() => {
         if (begin) {
           list.push({
             time: begin, position: long ? 'belowBar' : 'aboveBar', shape: long ? 'arrowUp' : 'arrowDown',
-            color: long ? up : down, text: long ? 'Long' : 'Short',
+            color: long ? up : down, text: long ? say('Long') : say('Short'),
           });
         }
         if (end) {
@@ -181,7 +181,7 @@ const priceCharts = (() => {
     function levels() {
       for (const level of parts.levels) parts.candles.removePriceLine(level);
       parts.levels = data.trades.filter((t) => t.status === 'open').flatMap((t) => [
-        [t.entry_price, 'Entry', '--muted'], [t.stop_loss, 'Stop loss', '--down'], [t.take_profit, 'Take profit', '--up'],
+        [t.entry_price, say('Entry'), '--muted'], [t.stop_loss, say('Stop loss'), '--down'], [t.take_profit, say('Take profit'), '--up'],
       ]).filter(([price]) => price).map(([price, title, name]) =>
         parts.candles.createPriceLine({
           price, title, color: color(name), lineStyle: LightweightCharts.LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true,

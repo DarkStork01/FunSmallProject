@@ -1,14 +1,17 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<%= lang %>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> · TITAN</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/app.css">
-  <script src="/js/theme.js"></script>
+  <%- include('scripts') %>
 </head>
 <body class="plain">
-  <button type="button" class="theme" id="theme" hidden></button>
+  <div class="corner">
+    <%- include('language') %>
+    <button type="button" id="theme" hidden></button>
+  </div>
   <main class="card">
     <div class="logo"><%- include('logo', { file: 'logo' }) %></div>

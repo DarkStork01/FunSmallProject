@@ -79,7 +79,7 @@ router.post('/stop', async (req, res, next) => {
   }
 });
 
-router.get('/state', (req, res) => res.json({ shown: shown(req.user), note: engine.getStatus().note }));
+router.get('/state', (req, res) => res.json({ shown: shown(req.user), note: res.locals.translate(engine.getStatus().note) }));
 
 router.post('/auto', async (req, res, next) => {
   try {

@@ -1,137 +1,137 @@
-<%- include('partials/top', { title: 'Bot', active: '/bot' }) %>
+<%- include('partials/top', { title: say('Bot'), active: '/bot' }) %>
 <% const labels = { stopped: 'Stopped', running: 'Running', stopping: 'Stopping', error: 'Stopped by an error' }; %>
 <div class="page-head">
   <div>
-    <h1>Bot</h1>
-    <span class="status <%= bot.state %>"><%= labels[bot.state] %></span>
-    <small class="note" id="bot-note"><%= bot.note || '' %></small>
+    <h1><%= say('Bot') %></h1>
+    <span class="status <%= bot.state %>"><%= say(labels[bot.state]) %></span>
+    <small class="note" id="bot-note"><%= translate(bot.note) || '' %></small>
   </div>
   <div class="actions">
     <% if (active) { %>
       <form method="post" action="/bot/stop">
-        <button class="danger" <%= bot.state === 'stopping' ? 'disabled' : '' %>>Stop bot</button>
+        <button class="danger" <%= bot.state === 'stopping' ? 'disabled' : '' %>><%= say('Stop bot') %></button>
         <% if (openTrades) { %>
-          <button class="danger" name="close" value="1" <%= bot.state === 'stopping' ? 'disabled' : '' %>>Stop and close trades</button>
+          <button class="danger" name="close" value="1" <%= bot.state === 'stopping' ? 'disabled' : '' %>><%= say('Stop and close trades') %></button>
         <% } %>
       </form>
     <% } else { %>
       <form method="post" action="/bot/start"
-        <% if (config.mode === 'live') { %>data-confirm="Start the bot in LIVE mode? It may trade with real money."<% } %>>
-        <button class="primary">Start bot</button>
+        <% if (config.mode === 'live') { %>data-confirm="<%= say('Start the bot in LIVE mode? It may trade with real money.') %>"<% } %>>
+        <button class="primary"><%= say('Start bot') %></button>
       </form>
     <% } %>
   </div>
 </div>
 <%- include('partials/notice') %>
-<% if (bot.error) { %><p class="notice bad" role="alert"><%= bot.error %></p><% } %>
+<% if (bot.error) { %><p class="notice bad" role="alert"><%= translate(bot.error) %></p><% } %>
 <% if (!active && openTrades) { %>
-  <p class="notice"><%= openTrades %> <%= openTrades === 1 ? 'trade is' : 'trades are' %> still open.
+  <p class="notice"><%= say('{n} {n|trade is|trades are} still open.', { n: openTrades }) %>
     <%= config.mode === 'demo'
-      ? 'The stop loss and take profit keep working in MetaTrader 5. Start the bot to follow them again.'
-      : 'Start the bot to follow them again. It then also finds a stop loss or take profit that was reached in the meantime.' %></p>
+      ? say('The stop loss and take profit keep working in MetaTrader 5. Start the bot to follow them again.')
+      : say('Start the bot to follow them again. It then also finds a stop loss or take profit that was reached in the meantime.') %></p>
 <% } %>
 
 <div class="columns">
   <div>
   <section class="card">
-    <h2>Settings</h2>
-    <% if (active) { %><p class="muted">Stop the bot to change its settings.</p><% } %>
+    <h2><%= say('Settings') %></h2>
+    <% if (active) { %><p class="muted"><%= say('Stop the bot to change its settings.') %></p><% } %>
     <form method="post" action="/bot/settings">
       <fieldset class="grid" <%= active ? 'disabled' : '' %>>
-        <label>Trading type
+        <label><%= say('Trading type') %>
           <select name="mode">
-            <option value="paper" <%= config.mode === 'paper' ? 'selected' : '' %>>Paper (practice money)</option>
-            <option value="demo" <%= config.mode === 'demo' ? 'selected' : '' %>>MetaTrader 5 demo</option>
-            <option value="live" <%= config.mode === 'live' ? 'selected' : '' %>>Live (real money)</option>
+            <option value="paper" <%= config.mode === 'paper' ? 'selected' : '' %>><%= say('Paper (practice money)') %></option>
+            <option value="demo" <%= config.mode === 'demo' ? 'selected' : '' %>><%= say('MetaTrader 5 demo') %></option>
+            <option value="live" <%= config.mode === 'live' ? 'selected' : '' %>><%= say('Live (real money)') %></option>
           </select>
         </label>
-        <label>Symbol <small class="not-demo">such as BTC/USDT</small><small class="only-demo">such as EURUSD</small>
+        <label><%= say('Symbol') %> <small class="not-demo"><%= say('such as BTC/USDT') %></small><small class="only-demo"><%= say('such as EURUSD') %></small>
           <input name="symbol" value="<%= config.symbol %>" required>
         </label>
-        <label>Timeframe
+        <label><%= say('Timeframe') %>
           <select name="timeframe">
             <% timeframes.forEach((t) => { %><option <%= config.timeframe === t ? 'selected' : '' %>><%= t %></option><% }) %>
           </select>
         </label>
-        <label class="not-demo">Currency <input name="currency" value="<%= config.currency %>"></label>
-        <label class="not-demo">Order size <small>in currency</small>
+        <label class="not-demo"><%= say('Currency') %> <input name="currency" value="<%= config.currency %>"></label>
+        <label class="not-demo"><%= say('Order size') %> <small><%= say('in currency') %></small>
           <input type="number" name="orderSize" value="<%= config.orderSize %>" step="any">
         </label>
-        <label class="only-demo">Order size <small>in lots</small>
+        <label class="only-demo"><%= say('Order size') %> <small><%= say('in lots') %></small>
           <input type="number" name="lots" value="<%= config.lots %>" step="any">
         </label>
-        <label>Max open trades
+        <label><%= say('Max open trades') %>
           <input type="number" name="maxOpenTrades" value="<%= config.maxOpenTrades %>" min="1" max="1000" step="1" required>
         </label>
-        <label>Stop loss <small>%, 0 for none</small>
+        <label><%= say('Stop loss') %> <small><%= say('%, 0 for none') %></small>
           <input type="number" name="stopLoss" value="<%= config.stopLoss %>" min="0" max="100" step="any" required>
         </label>
-        <label>Take profit <small>%, 0 for none</small>
+        <label><%= say('Take profit') %> <small><%= say('%, 0 for none') %></small>
           <input type="number" name="takeProfit" value="<%= config.takeProfit %>" min="0" max="10000" step="any" required>
         </label>
       </fieldset>
-      <button class="primary" <%= active ? 'disabled' : '' %>>Save settings</button>
+      <button class="primary" <%= active ? 'disabled' : '' %>><%= say('Save settings') %></button>
     </form>
   </section>
 
   <section class="card" id="telegram">
     <h2>Telegram</h2>
     <% if (telegram.state === 'none') { %>
-      <p>Open, close and follow trades from your phone.</p>
+      <p><%= say('Open, close and follow trades from your phone.') %></p>
       <ol>
-        <li>In Telegram, open <strong>@BotFather</strong>, send <code>/newbot</code> and answer its questions. It gives you a token.</li>
-        <li>Put the token into the file <code>.env</code> in the project folder, as a new line: <code>TELEGRAM_BOT_TOKEN=…</code></li>
-        <li>Stop TITAN and start it again. Then you can connect your phone here.</li>
+        <li><%- say('In Telegram, open <strong>@BotFather</strong>, send <code>/newbot</code> and answer its questions. It gives you a token.') %></li>
+        <li><%- say('Put the token into the file <code>.env</code> in the project folder, as a new line: <code>TELEGRAM_BOT_TOKEN=…</code>') %></li>
+        <li><%= say('Stop TITAN and start it again. Then you can connect your phone here.') %></li>
       </ol>
-      <p class="muted">Keep the token private. Whoever has it controls that Telegram bot.</p>
+      <p class="muted"><%= say('Keep the token private. Whoever has it controls that Telegram bot.') %></p>
     <% } else if (telegram.state === 'problem') { %>
-      <p class="notice bad"><%= telegram.problem %></p>
+      <p class="notice bad"><%= translate(telegram.problem) %></p>
     <% } else if (telegram.state === 'connecting') { %>
-      <p class="muted">Connecting to Telegram…</p>
+      <p class="muted"><%= say('Connecting to Telegram…') %></p>
     <% } else if (telegram.code) { %>
       <div class="connect">
-        <a class="qr" href="<%= telegram.address %>" rel="noopener noreferrer" target="_blank" title="Open in Telegram"><%- telegram.qr %></a>
+        <a class="qr" href="<%= telegram.address %>" rel="noopener noreferrer" target="_blank" title="<%= say('Open in Telegram') %>"><%- telegram.qr %></a>
         <div>
-          <p><strong>Scan this with the camera of your phone</strong>, open the link and press START in Telegram.</p>
-          <p>Or open <a href="https://t.me/<%= telegram.name %>" rel="noopener noreferrer" target="_blank">@<%= telegram.name %></a>
-            in Telegram, press START and send it this code: <strong class="code"><%= telegram.code %></strong></p>
-          <p class="muted">Works once, until <time datetime="<%= telegram.until %>"><%= telegram.until %></time>. Show it to nobody:
-            whoever uses it can trade with this bot.</p>
+          <p><%- say('<strong>Scan this with the camera of your phone</strong>, open the link and press START in Telegram.') %></p>
+          <p><%- sayHtml('Or open <a href="https://t.me/{name}" rel="noopener noreferrer" target="_blank">@{name}</a> in Telegram, press START and send it this code: <strong class="code">{code}</strong>', telegram) %></p>
+          <p class="muted"><%- sayHtml('Works once, until <time datetime="{until}">{until}</time>. Show it to nobody: whoever uses it can trade with this bot.', telegram) %></p>
         </div>
       </div>
     <% } else { %>
-      <p>Open, close and follow trades from your phone<%= telegram.links.length ? '' : ', and get a message when one opens or closes' %>.</p>
+      <p><%= telegram.links.length
+        ? say('Open, close and follow trades from your phone.')
+        : say('Open, close and follow trades from your phone, and get a message when one opens or closes.') %></p>
       <form method="post" action="/bot/telegram/connect">
-        <button <%- telegram.links.length ? '' : 'class="primary"' %>><%= telegram.links.length ? 'Connect another phone' : 'Connect Telegram' %></button>
+        <button <%- telegram.links.length ? '' : 'class="primary"' %>><%= telegram.links.length ? say('Connect another phone') : say('Connect Telegram') %></button>
       </form>
     <% } %>
     <% if (telegram.links.length) { %>
       <ul class="log links">
         <% telegram.links.forEach((l) => { %>
           <li>
-            <span><strong><%= l.name %></strong> <small>connected by <%= l.username %>, <time datetime="<%= l.created_at %>"><%= l.created_at %></time></small></span>
-            <form method="post" action="/bot/telegram/disconnect" data-confirm="Disconnect <%= l.name %>?">
-              <button class="link danger" name="id" value="<%= l.telegram_id %>">Disconnect</button>
+            <span><strong><%= l.name %></strong> <small><%= say('connected by {user},', { user: l.username }) %> <time datetime="<%= l.created_at %>"><%= l.created_at %></time></small></span>
+            <form method="post" action="/bot/telegram/disconnect" data-confirm="<%= say('Disconnect {name}?', { name: l.name }) %>">
+              <button class="link danger" name="id" value="<%= l.telegram_id %>"><%= say('Disconnect') %></button>
             </form>
           </li>
         <% }) %>
       </ul>
     <% } %>
     <% if (telegram.state !== 'none') { %>
-      <p class="muted hint">It works while this computer is on and TITAN is running.</p>
+      <p class="muted hint"><%= say('It works while this computer is on and TITAN is running.') %></p>
     <% } %>
   </section>
   </div>
 
   <div>
   <section class="card">
-    <h2>Bot log</h2>
+    <h2><%= say('Bot log') %></h2>
     <% if (logs.length === 0) { %>
-      <p class="empty">Nothing logged yet. Press Start bot.</p>
+      <p class="empty"><%= say('Nothing logged yet. Press Start bot.') %></p>
     <% } else { %>
       <ul class="log tall">
         <% logs.forEach((l) => { %>
-          <li class="<%= l.level %>"><time datetime="<%= l.time %>"><%= l.time %></time> <span><%= l.message %></span></li>
+          <li class="<%= l.level %>"><time datetime="<%= l.time %>"><%= l.time %></time> <span><%= translate(l.message) %></span></li>
         <% }) %>
       </ul>
     <% } %>
@@ -139,35 +139,30 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>Automatic trading is <%= auto ? 'on' : 'off' %></h2>
+      <h2><%= auto ? say('Automatic trading is on') : say('Automatic trading is off') %></h2>
       <form method="post" action="/bot/auto">
-        <button name="on" value="<%= auto ? 0 : 1 %>">Turn it <%= auto ? 'off' : 'on' %></button>
+        <button name="on" value="<%= auto ? 0 : 1 %>"><%= auto ? say('Turn it off') : say('Turn it on') %></button>
       </form>
     </div>
-    <% if (!auto) { %><p><%= active ? 'The bot opens nothing by itself now.' : 'When you start the bot, it opens nothing by itself.' %>
-      It only carries out orders from Telegram and watches the open trades.</p><% } %>
-    <p>It follows the trend, using two moving averages of the price (EMA 9 and EMA 21). When the faster one crosses above the
-      slower one it opens a long trade, when it crosses below, a short trade. A trade closes at its stop loss, at its take
-      profit, or when the trend turns.</p>
-    <p><strong>This rule is for practice, not for profit.</strong> Replayed on the prices of 2026, with the default settings, it
-      lost money after fees on BTC/USDT, ETH/USDT and EUR/USDT.</p>
-    <p class="muted">It trades each trend once, so on 1h it often waits a day for the next trade. Try 1m to see it at work. It
-      never closes a trade that was opened by hand. The bot does not start by itself after the app was restarted.</p>
+    <% if (!auto) { %><p><%= active
+      ? say('The bot opens nothing by itself now. It only carries out orders from Telegram and watches the open trades.')
+      : say('When you start the bot, it opens nothing by itself. It only carries out orders from Telegram and watches the open trades.') %></p><% } %>
+    <p><%= say('It follows the trend, using two moving averages of the price (EMA 9 and EMA 21). When the faster one crosses above the slower one it opens a long trade, when it crosses below, a short trade. A trade closes at its stop loss, at its take profit, or when the trend turns.') %></p>
+    <p><%- say('<strong>This rule is for practice, not for profit.</strong> Replayed on the prices of 2026, with the default settings, it lost money after fees on BTC/USDT, ETH/USDT and EUR/USDT.') %></p>
+    <p class="muted"><%= say('It trades each trend once, so on 1h it often waits a day for the next trade. Try 1m to see it at work. It never closes a trade that was opened by hand. The bot does not start by itself after the app was restarted.') %></p>
   </section>
   <section class="card">
-    <h2>Connect a MetaTrader 5 demo account</h2>
+    <h2><%= say('Connect a MetaTrader 5 demo account') %></h2>
     <ol>
-      <li>Install <a href="https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" rel="noopener noreferrer">MetaTrader 5</a>
-        on this computer and open a demo account in it: File, then Open an Account.</li>
-      <li>Click <strong>Algo Trading</strong> in its toolbar, so that it turns green.</li>
-      <li><% if (mt5Ready) { %>The connection is set up. There is nothing to do for this step.<% } else { %>In the project folder, run
-        <code>npm run mt5:setup</code> once.<% } %></li>
-      <li>Here, choose “MetaTrader 5 demo” and a symbol from its Market Watch window, save, then start the bot.</li>
+      <li><%- say('Install <a href="https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" rel="noopener noreferrer">MetaTrader 5</a> on this computer and open a demo account in it: File, then Open an Account.') %></li>
+      <li><%- say('Click <strong>Algo Trading</strong> in its toolbar, so that it turns green.') %></li>
+      <li><%- mt5Ready
+        ? say('The connection is set up. There is nothing to do for this step.')
+        : say('In the project folder, run <code>npm run mt5:setup</code> once.') %></li>
+      <li><%= say('Here, choose “MetaTrader 5 demo” and a symbol from its Market Watch window, save, then start the bot.') %></li>
     </ol>
-    <p>Most markets are closed at weekends and on holidays. The bot then waits. To try it on such a day, choose BTCUSD, if your
-      broker has it.</p>
-    <p class="muted">The bot uses the account MetaTrader is logged in to, so no password is needed here. It refuses accounts with
-      real money, and leaves trades you open in MetaTrader yourself alone.</p>
+    <p><%= say('Most markets are closed at weekends and on holidays. The bot then waits. To try it on such a day, choose BTCUSD, if your broker has it.') %></p>
+    <p class="muted"><%= say('The bot uses the account MetaTrader is logged in to, so no password is needed here. It refuses accounts with real money, and leaves trades you open in MetaTrader yourself alone.') %></p>
   </section>
   </div>
 </div>

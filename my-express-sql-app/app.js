@@ -16,6 +16,7 @@ const engine = require('./bot/engine');
 const telegram = require('./telegram');
 const format = require('./format');
 const vault = require('./vault');
+const language = require('./language');
 const { requireLogin, requireAdmin } = require('./middleware/authMiddleware');
 
 const PORT = process.env.PORT || 3000;
@@ -42,12 +43,16 @@ app.use((req, res, next) => {
   next();
 });
 
+// Before everything that can fail, because the error page needs the language too.
+app.use(cookieParser());
+app.use(language.useLanguage);
+
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/js/lightweight-charts.js', (req, res) =>
   res.sendFile(path.join(__dirname, 'node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js')));
 app.use(express.urlencoded({ extended: false }));
-app.use(cookieParser());
 
+app.use(language.router);
 app.use(require('./routes/auth'));
 app.use(requireLogin, require('./routes/dashboard'));
 app.use('/bot', requireAdmin, require('./routes/bot'));

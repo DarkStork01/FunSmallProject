@@ -14,7 +14,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const button = document.getElementById('theme');
-    const label = () => { button.textContent = current() === 'dark' ? 'Light theme' : 'Dark theme'; };
+    const label = () => { button.textContent = current() === 'dark' ? say('Light theme') : say('Dark theme'); };
     const changed = () => {
       label();
       document.dispatchEvent(new Event('themechange'));

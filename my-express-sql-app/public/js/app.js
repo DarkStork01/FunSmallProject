@@ -1,5 +1,5 @@
 // Shared by every logged-in page.
-const timeFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const timeFormat = new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium', timeStyle: 'short' });
 
 // Show stored UTC times in the visitor's own time zone.
 for (const el of document.querySelectorAll('time[datetime]')) {

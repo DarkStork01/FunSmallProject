@@ -19,6 +19,7 @@ choose Advanced, then continue. On the first start you create the admin account.
 | The Telegram bot | `telegram/`. What it shows is in `telegram/pages.js` |
 | Database | `data/app.db`, created automatically. Copy the `data` folder while the app is stopped to back it up |
 | Secrets | `.env`. `JWT_SECRET` is required |
+| Languages | English and Russian. Translations are in `locales/ru.js` and `public/js/ru.js`; how it works is explained in `language.js` |
 
 ## The bot
 
